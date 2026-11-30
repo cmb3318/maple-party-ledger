@@ -78,6 +78,7 @@
           <button id="openBulk" class="primary" data-settings-only hidden>
             보스 일괄 편집</button
           ><button id="showPrices">결정석 가격표</button>
+          <button id="openSync" type="button" aria-haspopup="dialog">API 키 연동</button>
         </div>
       </div>
       <section class="finder" aria-label="보스 목록 필터">
@@ -150,7 +151,8 @@
       <section>
         <h3>개인정보처리방침</h3>
         <p>캐릭터 정보, 파티·보스 설정과 메모, 격파 및 분석 기록은 이 사이트에 접속한 브라우저에 저장합니다. 사이트 자체의 회원가입, 광고 추적 및 서버 동기화 기능은 제공하지 않습니다. 브라우저에서 사이트 데이터를 삭제하면 저장 기록도 삭제됩니다.</p>
-        <p>캐릭터 조회를 요청하면 입력한 닉네임을 넥슨 API에 전달합니다. 조회한 공개 정보는 Cloudflare에 최대 5분간 임시 저장하며, 접속 IP는 조회 한도를 적용하는 데 사용합니다. 스케줄러 조회에 입력한 개인 API 키는 브라우저에서 넥슨으로 직접 전송하며, 이 사이트에 저장하지 않습니다.</p>
+        <p>캐릭터 조회를 요청하면 입력한 닉네임을 넥슨 API에 전달합니다. 조회한 공개 정보는 Cloudflare에 최대 5분간 임시 저장하며, 접속 IP는 조회 한도를 적용하는 데 사용합니다.</p>
+        <p>개인 API 키를 등록하면 이 브라우저에 저장합니다. 키는 넥슨 API에 직접 전송하며 메이플가계부 서버나 설정 내보내기 파일에 포함하지 않습니다. API 기반 갱신을 켜면 접속 시 등록된 캐릭터의 스케줄러를 조회합니다. API 키 연동 창에서 등록을 해제할 수 있습니다.</p>
         <p>사이트 접속과 외부 리소스 표시 과정에서 Cloudflare, 넥슨, GitHub로 요청이 전송될 수 있습니다. 설정 파일은 브라우저에서 생성하고 읽습니다.</p>
         <div class="utility-links">
           <a href="https://member.nexon.com/policy/privacy.aspx">넥슨 개인정보처리방침</a>
@@ -333,21 +335,15 @@
         >
           되돌리기
         </button>
-        <button id="quickSync" type="button">
-          넥슨 연동 <small>실험실</small>
-        </button>
+        <button id="quickSync" type="button" aria-haspopup="dialog">API 키 연동</button>
       </div>
     </dialog>
     <dialog id="syncDialog" aria-labelledby="syncTitle">
       <form id="syncForm">
         <header class="dialog-head">
-          <h2 id="syncTitle">스케줄러 불러오기</h2>
+          <h2 id="syncTitle">API 키 연동</h2>
           <button type="button" data-close>닫기</button>
         </header>
-        <p class="muted">
-          넥슨 ID 자동 로그인은 프렌즈 승인이 필요해요. 실험실에서는 본인 API
-          키로 등록된 캐릭터의 격파 내역을 한 번 조회해요.
-        </p>
         <label
           >메이플스토리 Open API 키
           <input
@@ -356,11 +352,10 @@
             maxlength="256"
             autocomplete="off"
             spellcheck="false"
-            required
           />
         </label>
         <p class="muted">
-          키는 넥슨 공식 서버에만 전송되고 저장되지 않아요.
+          등록한 키는 이 브라우저에 저장되며 넥슨에만 전송돼요.
           <a
             href="https://openapi.nexon.com/ko/guide/prepare-in-advance/"
             target="_blank"
@@ -369,11 +364,22 @@
           >
         </p>
         <div class="actions">
+          <button id="syncForgetKey" class="danger" type="button" hidden>등록 해제</button>
+          <button id="syncSaveKey" type="button">키 등록</button>
           <button class="primary" id="previewSync" type="submit">
             격파 내역 조회
           </button>
         </div>
       </form>
+      <section class="sync-auto">
+        <label class="sync-auto-toggle">
+          <input id="syncAuto" type="checkbox" role="switch" aria-describedby="syncAutoHelp" disabled />
+          <strong>API 기반 갱신</strong>
+          <span id="syncAutoState" aria-hidden="true">OFF</span>
+        </label>
+        <p id="syncAutoHelp" class="muted">켜면 접속할 때마다 넥슨에서 확인한 격파를 자동으로 반영해요.</p>
+        <p id="syncAutoStatus" class="muted" role="status"></p>
+      </section>
       <p class="muted sync-status" id="syncStatus" role="status"></p>
       <div id="syncResults"></div>
       <div id="syncActions" class="actions" hidden>

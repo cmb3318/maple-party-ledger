@@ -8,6 +8,7 @@ import { captureHistory } from "./history-data.js";
 import { setupHistory } from "./history-view.js";
 import { setupSettingsTransfer } from "./settings-transfer-view.js";
 import { setupSchedulerImport } from "./scheduler-import-view.js";
+import { setupSchedulerSync } from "./scheduler-sync-view.js";
 import { setupEarningsMotion } from "./earnings-motion.js";
 import {
   bosses,
@@ -1273,6 +1274,14 @@ const records = setupRecords({
   partyName,
   signalRaid,
 });
+const schedulerSync = setupSchedulerSync({
+  getRaids: () => plannedRaids(state).filter((raid) => !raid.done),
+  apply: (entries, options) => {
+    if (!options?.automatic) setInteraction("check");
+    return records.applyScheduler(entries, options);
+  },
+  el,
+});
 const analytics = setupHistory({
   getState: () => state,
   canSave: () => !temporary,
@@ -1311,3 +1320,4 @@ function openRecordLink() {
 }
 window.addEventListener("hashchange", openRecordLink);
 openRecordLink();
+schedulerSync.start();

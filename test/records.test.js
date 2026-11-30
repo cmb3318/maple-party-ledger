@@ -118,6 +118,9 @@ test("recording and undo preserve the current plan and reject changes from a dif
   assert.equal(recordClear(state, candidate, now), null);
   assert.ok(undoClear(state, receipt, now));
   assert.equal(state.parties[0].clears.lotus, undefined);
+  state.parties[0].profile.world = "크로아";
+  assert.equal(recordClear(state, candidate, now), null);
+  state.parties[0].profile.world = "루나";
   state.parties[0].settings.lotus.level = "하드";
   assert.equal(recordClear(state, candidate, now), null);
   assert.equal(

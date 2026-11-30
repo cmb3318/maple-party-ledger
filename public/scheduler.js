@@ -95,6 +95,7 @@ export function schedulerCandidates(snapshot, raids, now = Date.now()) {
     return [
       {
         name: character.name,
+        world: snapshot.world_name,
         bossId: boss.id,
         bossName: boss.name,
         periodKey: plan.periodKey,

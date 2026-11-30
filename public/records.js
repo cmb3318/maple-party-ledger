@@ -1,6 +1,5 @@
 import { period, plannedRaids, recordClear, undoClear } from "./model.js";
 import { paintParty } from "./party-colors.js";
-import { fetchSchedulerChanges, schedulerError } from "./scheduler.js";
 
 const $ = (id) => document.getElementById(id);
 const raidKey = (raid) => raid.character.name + "-" + raid.boss.id;
@@ -27,17 +26,18 @@ export function setupRecords({
   let mode = "open";
   let characterName = "";
   const recentlyChecked = new Set();
-  let controller;
-  let previews = [];
   let writing = false;
 
-  async function commit(entries, message, remember = "") {
-    if (writing || !canRecord()) return;
-    writing = true;
+  async function commit(entries, message, {
+    remember = "", automatic = false, shouldApply = () => true,
+  } = {}) {
+    if (!automatic && (writing || !canRecord())) return;
+    if (!automatic) writing = true;
     const changed = [];
     try {
       await update(
         (state, now) => {
+          if (!shouldApply()) return;
           for (const entry of entries) {
             const receipt = recordClear(state, entry, now);
             if (receipt) changed.push(receipt);
@@ -52,27 +52,28 @@ export function setupRecords({
         { checks: true },
       );
     } finally {
-      writing = false;
+      if (!automatic) writing = false;
     }
     if (!changed.length) {
-      if (canRecord())
+      if (!automatic && canRecord())
         announce(
           "이미 반영됐거나 기록 주기가 바뀌었어요.",
           undoHistory.available,
         );
       return;
     }
-    if (canRecord()) announce(message(changed.length), true);
+    if (automatic || canRecord())
+      announce(message(changed.length), undoHistory.available, !automatic);
     return changed;
   }
-  function announce(message, undo) {
+  function announce(message, undo, focus = true) {
     const inQuick = $("quickDialog").open;
     $("quickNotice").textContent = inQuick ? message : "";
     $("quickUndo").hidden = !inQuick || !undo;
     $("recordToast").hidden = inQuick;
     $("recordMessage").textContent = message;
     $("undoRecord").hidden = !undo;
-    if (!inQuick && undo && document.activeElement === document.body)
+    if (focus && !inQuick && undo && document.activeElement === document.body)
       $("undoRecord").focus({ preventScroll: true });
   }
   async function undoReceipts(receipts) {
@@ -118,7 +119,7 @@ export function setupRecords({
         " · " +
         raid.boss.name +
         (done ? " 격파 기록" : " 체크 해제"),
-      raid.character.name,
+      { remember: raid.character.name },
     ).then((changed) => {
       if (changed) signalRaid(key);
     });
@@ -286,114 +287,14 @@ export function setupRecords({
     $("recordToast").hidden = true;
   };
 
-  function resetSync() {
-    controller?.abort();
-    controller = undefined;
-    previews = [];
-    $("syncKey").value = "";
-    $("syncStatus").textContent = "";
-    $("syncResults").replaceChildren();
-    $("previewSync").disabled = false;
-    $("syncActions").hidden = true;
-  }
-  $("quickSync").onclick = () => {
-    resetSync();
-    $("syncDialog").showModal();
-  };
-  $("syncDialog").addEventListener("close", resetSync);
-  window.addEventListener("pagehide", resetSync);
-  function showResults(result) {
-    const list = $("syncResults");
-    list.replaceChildren();
-    previews = result.candidates;
-    for (const [index, entry] of previews.entries()) {
-      const label = el("label", "", "sync-entry");
-      const check = el("input");
-      check.type = "checkbox";
-      check.value = String(index);
-      check.checked = true;
-      label.append(
-        check,
-        el("span", entry.name + " · " + entry.bossName + " " + entry.level),
-      );
-      list.append(label);
-    }
-    if (result.unavailable.length) {
-      const details = el("details", "", "sync-unavailable");
-      details.append(
-        el(
-          "summary",
-          "확인하지 못한 캐릭터 " + result.unavailable.length + "명",
-        ),
-      );
-      for (const message of result.unavailable)
-        details.append(el("p", message, "muted"));
-      list.append(details);
-    }
-    $("syncActions").hidden = !previews.length;
-    $("syncStatus").textContent =
-      result.checked +
-      "명 조회 · " +
-      (previews.length
-        ? previews.length + "건을 반영할 수 있어요."
-        : "새로 반영할 격파가 없어요.");
-  }
-  $("syncForm").onsubmit = async (event) => {
-    event.preventDefault();
-    const key = $("syncKey").value.trim();
-    if (!key || controller) return;
-    $("syncKey").value = "";
-    $("syncResults").replaceChildren();
-    $("syncActions").hidden = true;
-    previews = [];
-    const raids = snapshot().filter((raid) => !raid.done);
-    if (!raids.length) {
-      $("syncStatus").textContent = "등록된 미격파 보스가 없어요.";
-      return;
-    }
-    const request = new AbortController();
-    controller = request;
-    $("previewSync").disabled = true;
-    $("syncStatus").textContent = "넥슨 계정의 캐릭터를 확인하고 있어요…";
-    try {
-      const result = await fetchSchedulerChanges({
-        key,
-        raids,
-        signal: request.signal,
-        onProgress: (index, count) => {
-          if (!request.signal.aborted)
-            $("syncStatus").textContent =
-              "스케줄러 확인 중 · " + index + " / " + count;
-        },
-      });
-      if (!request.signal.aborted) showResults(result);
-    } catch (error) {
-      if (!request.signal.aborted)
-        $("syncStatus").textContent = schedulerError(error);
-    } finally {
-      if (controller === request) {
-        controller = undefined;
-        $("previewSync").disabled = false;
-      }
-    }
-  };
-  $("applySync").onclick = () => {
-    const selected = [
-      ...$("syncResults").querySelectorAll("input:checked"),
-    ].map((node) => previews[Number(node.value)]);
-    if (!selected.length) {
-      $("syncStatus").textContent = "반영할 격파를 선택해 주세요.";
-      return;
-    }
-    if (mode === "open")
-      selected.forEach((entry) =>
-        recentlyChecked.add(entry.name + "-" + entry.bossId),
-      );
-    $("syncDialog").close();
-    commit(
-      selected,
+  function applyScheduler(entries, options) {
+    if (!options?.automatic && mode === "open")
+      entries.forEach((entry) => recentlyChecked.add(entry.name + "-" + entry.bossId));
+    return commit(
+      entries,
       (count) => "넥슨 스케줄러 격파 " + count + "건을 반영했어요.",
+      options,
     );
-  };
-  return { announce, complete, open, render, toggle };
+  }
+  return { announce, applyScheduler, complete, open, render, toggle };
 }

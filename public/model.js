@@ -83,7 +83,7 @@ export function isCleared(party, boss, now) {
   return party.clears[boss.id] === period(boss.cycle, now).key;
 }
 export function recordClear(state, entry, now = Date.now()) {
-  const { name, bossId, periodKey, done, source = "manual", level } = entry;
+  const { name, bossId, periodKey, done, source = "manual", level, world } = entry;
   const boss = bosses.find((item) => item.id === bossId);
   const character = state.parties.find((item) => item.name === name);
   if (
@@ -91,6 +91,8 @@ export function recordClear(state, entry, now = Date.now()) {
     !character?.targets.includes(bossId) ||
     period(boss.cycle, now).key !== periodKey
   )
+    return null;
+  if (world && character.profile?.world && character.profile.world !== world)
     return null;
   if (level && raidFor(character, boss, state.squads, now).level !== level)
     return null;
