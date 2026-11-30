@@ -83,17 +83,12 @@ const undoHistory = {
 const cardOrder = setupCardOrder(board, (id, targetId) =>
   changeCardOrder(mode, id, targetId),
 );
-const boardRows = new WeakMap();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const boardMotion = setupBoardMotion(board);
-const selection = setupRaidSelection(board, $("raidSelection"), (rows) => {
-  const entries = rows.map((row) => boardRows.get(row));
-  if (entries.length)
-    records.complete(
-      entries.map(({ raid }) => raid),
-      entries[0].now,
-    );
-});
+let selectionTime;
+const selection = setupRaidSelection(board, $("raidSelection"), (raids) =>
+  records.complete(raids, selectionTime),
+);
 const selectedParties = new Set();
 
 let lastPeriod = "";
@@ -224,6 +219,7 @@ $("add").onsubmit = async (event) => {
 
 const number = new Intl.NumberFormat("ko-KR");
 const meso = (n) => number.format(n) + " 메소";
+const raidKey = ({ character, boss }) => character.name + "-" + boss.id;
 const cycleName = (cycle) => (cycle === "monthly" ? "월간" : "주간");
 const partyName = (raid) =>
   raid.squad?.name || (raid.size === 1 ? "솔로" : "파티 미지정");
@@ -246,7 +242,7 @@ function difficultyTag(level) {
 }
 function raidRow(raid, grouping, now) {
   const { boss, character, level, size, value, done, note, squad } = raid;
-  const key = character.name + "-" + boss.id;
+  const key = raidKey(raid);
   const motionKey = grouping + "-raid-" + key;
   const title = grouping === "bosses" ? character.name : boss.name;
   const name = el("b", title);
@@ -259,7 +255,6 @@ function raidRow(raid, grouping, now) {
       "raid-row check-row" + (done ? " cleared" : ""),
     );
     paintParty(line, squad);
-    boardRows.set(line, { raid, now });
     line.dataset.raid = key;
     line.dataset.motionKey = motionKey;
     line.dataset.focus = "check-" + key;
@@ -405,7 +400,7 @@ function collapsible(
   const toggle = button(
     "",
     () => {
-      selection.reset();
+      selection.interrupt();
       setOpen(folded.has(key), true);
       refreshBoardActions(now);
     },
@@ -659,7 +654,7 @@ function render({
   morphControls = false,
 } = {}) {
   cardOrder.reset();
-  selection.reset();
+  selection.interrupt();
   const previous = boardMotion.capture(
     (animateVisibility || morphControls) && !reduceMotion.matches,
     morphControls,
@@ -683,6 +678,9 @@ function render({
   const raids = plannedRaids(state, now);
   const { weekly, monthly } = totals(raids);
   const range = period("weekly", now);
+  const month = period("monthly", now);
+  if (interaction !== "check" || lastPeriod !== range.key + month.key) selection.reset();
+  selectionTime = now;
   $("week").textContent =
     dateFormat.format(range.start) +
     " 목 – " +
@@ -850,9 +848,11 @@ function render({
     board.append(box);
   }
   if (interaction === "check" && !hideDone) markClearedScopes(raids);
-  refreshBoardActions(now);
+  refreshBoardActions(now, new Map(
+    interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
+  ));
   boardMotion.play(previous, justCleared);
-  scheduleReset(range, period("monthly", now));
+  scheduleReset(range, month);
   records.render(raids, now);
   analytics.render(now);
   if (focus)
@@ -870,14 +870,19 @@ function showEarnings(cycle, { planned, done, count, cleared }) {
   $(cycle + "Cleared").textContent =
     cycleName(cycle) + " 보스 진행률 " + cleared + "/" + count;
   const progress = $(cycle + "Progress");
+  const percentage = planned ? Math.min(100, Math.max(0, (done / planned) * 100)) : 0;
+  const formatted = percentage.toFixed(2) + "%";
+  $(cycle + "Percent").textContent = formatted;
+  progress.parentElement.style.setProperty("--earnings-offset", (percentage - 100) + "%");
   progress.max = planned || 1;
   progress.value = done;
   progress.setAttribute(
     "aria-valuetext",
-    "획득 " + meso(done) + " / 예상 " + meso(planned),
+    formatted + " · 획득 " + meso(done) + " / 예상 " + meso(planned),
   );
 }
-function refreshBoardActions(now) {
+function refreshBoardActions(now, selectable) {
+  selection.refresh(selectable);
   const shown = [...boardCards].flatMap(([key, card]) =>
     folded.has(key) ? [] : card.raids,
   );
@@ -892,7 +897,7 @@ function refreshBoardActions(now) {
   toggle.setAttribute("aria-pressed", allFolded);
   toggle.textContent = allFolded ? "모두 펼치기" : "모두 접기";
   toggle.onclick = () => {
-    selection.reset();
+    selection.interrupt();
     for (const [key, card] of boardCards) {
       if (folded.has(key) !== allFolded) continue;
       card.setOpen(allFolded, true);

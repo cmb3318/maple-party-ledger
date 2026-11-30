@@ -226,9 +226,13 @@ dialog,
 }
 .earnings-period {
   position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-width: 0;
   display: grid;
-  gap: 0.23rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.23rem 0.28rem;
   padding: 0.5rem 0.7rem 0.7rem;
   color: var(--glow);
 }
@@ -237,6 +241,34 @@ dialog,
 }
 .earnings-period.monthly {
   --glow: var(--amber);
+}
+.earnings-period::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--glow) 14%, var(--well)),
+    color-mix(in srgb, var(--glow) 26%, var(--well))
+  );
+  box-shadow: inset -2px 0 color-mix(in srgb, var(--glow) 62%, var(--well));
+  transform: translateX(var(--earnings-offset, -100%));
+  transition: transform 420ms cubic-bezier(.22, .7, .3, 1);
+}
+.earnings-period .earnings-percent {
+  justify-self: end;
+  padding: 0.1rem 0.33rem;
+  color: var(--glow);
+  background: var(--well);
+  font-size: clamp(0.75rem, 1.65vw, 0.95rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.earnings-money,
+.earnings-period > small {
+  grid-column: 1 / -1;
 }
 .earnings-money {
   display: grid;
@@ -888,6 +920,9 @@ footer {
 #schedulerImportDialog {
   width: min(46rem, calc(100% - 1.25rem));
 }
+#schedulerImportDialog > section:not([hidden]) {
+  animation: dialog-in 180ms ease-out both;
+}
 .scheduler-import-list {
   display: grid;
   gap: 0.38rem;
@@ -902,6 +937,78 @@ footer {
   padding: 0.36rem 0.46rem;
   background: var(--surface);
   color: var(--ink);
+}
+.scheduler-roster-scroll {
+  max-height: 52dvh;
+  overflow: auto;
+  padding: 0.15rem;
+}
+.scheduler-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+#schedulerImportDialog .scheduler-roster-choice {
+  min-height: 2.65rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+#schedulerImportDialog .scheduler-roster-choice:hover {
+  background: var(--panel-2);
+}
+.scheduler-roster-choice:has(input:checked) {
+  box-shadow: inset 2px 0 var(--mint);
+}
+.scheduler-roster-choice:focus-within {
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+}
+.scheduler-roster-choice input {
+  flex: none;
+  margin-inline-start: auto;
+}
+.scheduler-roster-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scheduler-roster-meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.scheduler-roster-choice .portrait:not(.fallback) img {
+  animation: scheduler-face-in 180ms ease-out both;
+}
+@keyframes scheduler-face-in {
+  from { opacity: 0; }
+}
+.scheduler-roster-extra {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 260ms cubic-bezier(.22, .7, .3, 1), opacity 170ms ease;
+}
+.scheduler-roster-extra[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.scheduler-roster-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+#schedulerRosterRest {
+  padding-top: 0.3rem;
+}
+.scheduler-roster-actions {
+  margin-top: 0.5rem;
+}
+@media (max-width: 520px) {
+  .scheduler-roster-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scheduler-roster-actions > button {
+    flex: 1 1 auto;
+  }
 }
 .scheduler-preview-character {
   min-width: 0;
@@ -1453,32 +1560,10 @@ tbody tr:nth-child(even) {
 }
 .earnings-period progress {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  display: block;
-  height: 4px;
-  border: 0;
-  appearance: none;
-  background: color-mix(in srgb, var(--glow) 17%, var(--well));
-  color: var(--glow);
-}
-.earnings-period progress::-webkit-progress-bar {
-  background: color-mix(in srgb, var(--glow) 17%, var(--well));
-}
-.earnings-period progress::-webkit-progress-value {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--glow) 52%, var(--well)),
-    var(--glow)
-  );
-}
-.earnings-period progress::-moz-progress-bar {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--glow) 52%, var(--well)),
-    var(--glow)
-  );
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
 }
 .mobile-dock {
   display: none;
@@ -1865,13 +1950,18 @@ button.record-row[aria-pressed="true"] {
 .drag-selecting .check-row:active {
   transform: none;
 }
-.check-row.drag-selected::before {
+.check-row::before {
   content: "";
   position: absolute;
   pointer-events: none;
   inset: 0;
   background: color-mix(in srgb, var(--mint) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mint) 66%, transparent);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+.check-row.drag-selected::before {
+  opacity: 1;
 }
 .raid-selection {
   position: fixed;

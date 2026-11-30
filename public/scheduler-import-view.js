@@ -1,19 +1,28 @@
 import {
-  scanSchedulerCharacters, schedulerError, schedulerRequest, schedulerRoster,
+  scanSchedulerCharacters, schedulerError, schedulerImage, schedulerPause,
+  schedulerRequest, schedulerRoster,
 } from "./scheduler.js";
 import { applySchedulerImport, previewSchedulerImport } from "./scheduler-import.js";
+import { portrait } from "./raid-images.js";
 
+const featuredCount = 8;
 export function setupSchedulerImport({ getState, update, canSave, showCharacters, el }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $("schedulerImportDialog");
   const auth = $("schedulerImportAuth");
   const rosterSection = $("schedulerImportRoster");
+  const picker = $("schedulerImportPicker");
+  const extra = $("schedulerRosterExtra");
+  const rosterToggle = $("schedulerRosterToggle");
+  const scan = $("schedulerImportScan");
   const previewSection = $("schedulerImportPreview");
   const result = $("schedulerImportStatus");
   const keyInput = $("schedulerImportKey");
   let controller;
   let request;
   let roster = [];
+  const images = new Map();
+  let portraitLoading;
   let previews = [];
   let applying = false;
 
@@ -24,10 +33,15 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
     controller?.abort();
     controller = request = undefined;
     roster = previews = [];
+    images.clear();
+    portraitLoading = undefined;
     keyInput.value = "";
-    $("schedulerImportPicker").replaceChildren();
+    $("schedulerRosterTop").replaceChildren();
+    $("schedulerRosterRest").replaceChildren();
     $("schedulerImportRows").replaceChildren();
-    $("schedulerImportConnect").disabled = $("schedulerImportScan").disabled = false;
+    $("schedulerImportConnect").disabled = scan.disabled = false;
+    picker.inert = false;
+    rosterToggle.disabled = false;
     result.textContent = "";
     show(auth);
   }
@@ -43,24 +57,61 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
     if (label) input.setAttribute("aria-label", label);
     return input;
   }
+  function updateRosterStatus() {
+    const checked = picker.querySelectorAll("input:checked");
+    const hiddenSelected = extra.inert ? extra.querySelectorAll("input:checked").length : 0;
+    result.textContent = roster.length
+      ? "캐릭터 " + roster.length + "명 · " + checked.length + "명 선택" +
+        (hiddenSelected ? " · 접힌 목록에 " + hiddenSelected + "명" : "")
+      : "조회 가능한 메이플스토리 캐릭터가 없어요.";
+  }
+  function expandRoster(open) {
+    extra.inert = !open;
+    extra.setAttribute("aria-hidden", !open);
+    rosterToggle.setAttribute("aria-expanded", open);
+    rosterToggle.textContent = open ? "상위 8개만 보기" : "전체 캐릭터 보기";
+    if (!open) picker.scrollTo({ top: 0, behavior: "instant" });
+    updateRosterStatus();
+  }
   function renderRoster() {
     const local = getState().parties;
-    $("schedulerImportPicker").replaceChildren(...roster.map((row, index) => {
-      const label = el("label", "", "scheduler-pick");
-      const checked = local.some((p) => p.name.toLowerCase() === row.character_name.toLowerCase() &&
+    const tiles = roster.map((row, index) => {
+      const label = el("label", "", "scheduler-pick scheduler-roster-choice");
+      const featured = index < featuredCount;
+      const compatible = local.find((p) => p.name.toLowerCase() === row.character_name.toLowerCase() &&
         (!p.profile?.world || p.profile.world === row.world_name));
-      const input = checkbox(checked);
+      const input = checkbox(featured && Boolean(compatible));
       input.value = index;
-      const name = el("span", row.character_name + " · " + row.world_name +
-        (row.character_level ? " · Lv. " + row.character_level : ""));
-      label.append(input, name);
+      const name = el("b", row.character_name);
+      const details = el("small", row.world_name +
+        (row.character_level ? " · Lv. " + row.character_level : ""), "scheduler-roster-meta");
+      const copy = el("span", "", "scheduler-roster-name");
+      copy.append(name, details);
+      if (featured) label.append(portrait(compatible ?? {}));
+      label.append(copy, input);
       return label;
-    }));
-    $("schedulerImportScan").disabled = !roster.length;
-    result.textContent = roster.length
-      ? "캐릭터 " + roster.length + "명. 가져올 캐릭터를 선택하세요."
-      : "조회 가능한 메이플스토리 캐릭터가 없어요.";
+    });
+    $("schedulerRosterTop").replaceChildren(...tiles.slice(0, featuredCount));
+    $("schedulerRosterRest").replaceChildren(...tiles.slice(featuredCount));
+    rosterToggle.hidden = roster.length <= featuredCount;
+    scan.disabled = !roster.length;
     show(rosterSection);
+    expandRoster(false);
+    return tiles.slice(0, featuredCount);
+  }
+  async function loadRosterPortraits(tiles, lookup, signal) {
+    await schedulerPause();
+    for (const [index, tile] of tiles.entries()) {
+      if (signal.aborted || scan.disabled) break;
+      const owner = roster[index];
+      const image = await schedulerImage(lookup, owner).catch(() => "");
+      if (signal.aborted) break;
+      if (image) {
+        images.set(owner.ocid, image);
+        tile.firstElementChild.replaceWith(portrait({ profile: { image } }));
+      }
+      await schedulerPause();
+    }
   }
   function renderPreview(entries) {
     previews = previewSchedulerImport(getState(), entries);
@@ -121,8 +172,9 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
       const owned = await schedulerRoster(request);
       if (!run.signal.aborted) {
         roster = owned;
-        renderRoster();
-        if (!roster.length) controller = request = undefined;
+        const tiles = renderRoster();
+        if (roster.length) portraitLoading = loadRosterPortraits(tiles, request, run.signal);
+        else controller = request = undefined;
       }
     } catch (error) {
       if (!run.signal.aborted) {
@@ -132,8 +184,10 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
       }
     }
   };
-  $("schedulerImportScan").onclick = async () => {
-    const selected = [...$("schedulerImportPicker").querySelectorAll("input:checked")]
+  rosterToggle.onclick = () => expandRoster(extra.inert);
+  picker.onchange = updateRosterStatus;
+  scan.onclick = async () => {
+    const selected = [...picker.querySelectorAll("input:checked")]
       .map(({ value }) => roster[Number(value)]);
     if (!selected.length) {
       result.textContent = "가져올 캐릭터를 하나 이상 선택하세요.";
@@ -141,10 +195,15 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
     }
     if (!request || !controller) return;
     const run = controller;
-    $("schedulerImportScan").disabled = true;
+    scan.disabled = true;
+    picker.inert = true;
+    rosterToggle.disabled = true;
+    result.textContent = "스케줄러 조회 준비 중이에요…";
     try {
+      await portraitLoading;
+      run.signal.throwIfAborted();
       const entries = await scanSchedulerCharacters({
-        request, characters: selected, signal: run.signal,
+        request, characters: selected, signal: run.signal, images,
         onProgress: (index, total) => {
           result.textContent = "스케줄러 조회 중 · " + index + "/" + total;
         },
@@ -159,8 +218,12 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
       if (controller === run) {
         request = controller = undefined;
         roster = [];
+        images.clear();
+        portraitLoading = undefined;
         $("schedulerImportConnect").disabled = false;
-        $("schedulerImportScan").disabled = false;
+        scan.disabled = false;
+        picker.inert = false;
+        rosterToggle.disabled = false;
       }
     }
   };

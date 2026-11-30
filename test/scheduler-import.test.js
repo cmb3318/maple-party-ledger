@@ -95,3 +95,29 @@ test("selected scan reports scheduler failures without exposing account identifi
   assert.ok(output.profile.image);
   assert.ok(!JSON.stringify(output).includes(owner.ocid));
 });
+
+test("the roster sorts across accounts and a selected scan reuses a validated portrait", async () => {
+  const owner = {
+    ocid: "portrait-owner", character_name: profile.name, world_name: profile.world,
+    character_level: 280,
+  };
+  const older = { ...owner, ocid: "lower-level", character_name: "예시용사", character_level: 250 };
+  const unknown = { ...older, ocid: "unknown-level", character_name: "예시마법사", character_level: null };
+  const calls = [];
+  const request = async (route) => {
+    calls.push(route);
+    if (route === "character/list") return { account_list: [
+      { character_list: [older, unknown] }, { character_list: [owner] },
+    ] };
+    return observed;
+  };
+  const characters = await schedulerRoster(request);
+  assert.deepEqual(characters, [owner, older, unknown]);
+  const image = "https://open.api.nexon.com/static/portrait.png";
+  const [output] = await scanSchedulerCharacters({
+    request, characters: [owner], signal: new AbortController().signal, now,
+    images: new Map([[owner.ocid, image]]),
+  });
+  assert.equal(output.profile.image, image);
+  assert.deepEqual(calls, ["character/list", "scheduler/character-state"]);
+});

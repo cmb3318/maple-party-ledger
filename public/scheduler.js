@@ -151,7 +151,19 @@ export async function schedulerRoster(request) {
       continue;
     unique.set(row.ocid, row);
   }
-  return [...unique.values()];
+  return [...unique.values()].sort((a, b) =>
+    (Number(b.character_level) || 0) - (Number(a.character_level) || 0) ||
+    a.character_name.localeCompare(b.character_name, "ko") ||
+    a.world_name.localeCompare(b.world_name, "ko"),
+  );
+}
+
+export async function schedulerImage(request, owner) {
+  const basic = await request("character/basic", { ocid: owner.ocid });
+  return normalize(basic?.character_name) === normalize(owner.character_name) &&
+    normalize(basic?.world_name) === normalize(owner.world_name)
+    ? safeImage(basic.character_image)
+    : "";
 }
 
 async function readScheduler(request, owner) {
@@ -167,7 +179,7 @@ async function readScheduler(request, owner) {
 }
 
 export async function scanSchedulerCharacters({
-  request, characters, signal, onProgress = () => {}, now = Date.now(),
+  request, characters, signal, images, onProgress = () => {}, now = Date.now(),
 }) {
   const results = [];
   for (const [index, owner] of characters.entries()) {
@@ -188,25 +200,24 @@ export async function scanSchedulerCharacters({
       signal.throwIfAborted();
       entry.schedulerError = schedulerError(error);
     }
-    await schedulerPause();
-    signal.throwIfAborted();
-    try {
-      const basic = await request("character/basic", { ocid: owner.ocid });
-      const sameCharacter = normalize(basic?.character_name) === normalize(name) &&
-        normalize(basic?.world_name) === normalize(world);
-      profile.image = sameCharacter ? safeImage(basic.character_image) : "";
-      entry.imageError = !profile.image;
-    } catch {
+    profile.image = images?.get(owner.ocid) || "";
+    if (!profile.image) {
+      await schedulerPause();
       signal.throwIfAborted();
-      entry.imageError = true;
+      try {
+        profile.image = await schedulerImage(request, owner);
+      } catch {
+        signal.throwIfAborted();
+      }
     }
+    entry.imageError = !profile.image;
     results.push(entry);
     if (index + 1 < characters.length) await schedulerPause();
   }
   return results;
 }
 
-const schedulerPause = () => new Promise((resolve) => setTimeout(resolve, 270));
+export const schedulerPause = () => new Promise((resolve) => setTimeout(resolve, 270));
 
 export async function fetchSchedulerChanges({
   key,

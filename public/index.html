@@ -36,6 +36,7 @@
       <section class="earnings" aria-label="결정석 수입" aria-live="polite">
         <div class="earnings-period weekly">
           <h2>주간</h2>
+          <span class="earnings-percent" id="weeklyPercent" aria-hidden="true">0.00%</span>
           <div class="earnings-money">
             <div><span>획득</span><strong id="weeklyDone"></strong></div>
             <div><span>예상</span><strong id="weeklyTotal"></strong></div>
@@ -50,6 +51,7 @@
         </div>
         <div class="earnings-period monthly">
           <h2>월간</h2>
+          <span class="earnings-percent" id="monthlyPercent" aria-hidden="true">0.00%</span>
           <div class="earnings-money">
             <div><span>획득</span><strong id="monthlyDone"></strong></div>
             <div><span>예상</span><strong id="monthlyTotal"></strong></div>
@@ -417,8 +419,18 @@
         </div>
       </form>
       <section id="schedulerImportRoster" aria-label="캐릭터 선택" hidden>
-        <div id="schedulerImportPicker" class="scheduler-import-list"></div>
-        <button id="schedulerImportScan" class="primary" type="button">선택한 캐릭터의 보스 조회</button>
+        <div id="schedulerImportPicker" class="scheduler-roster-scroll">
+          <div id="schedulerRosterTop" class="scheduler-roster-grid"></div>
+          <div id="schedulerRosterExtra" class="scheduler-roster-extra" aria-hidden="true" inert>
+            <div class="scheduler-roster-clip">
+              <div id="schedulerRosterRest" class="scheduler-roster-grid"></div>
+            </div>
+          </div>
+        </div>
+        <div class="actions scheduler-roster-actions">
+          <button id="schedulerRosterToggle" type="button" aria-controls="schedulerRosterExtra" aria-expanded="false">전체 캐릭터 보기</button>
+          <button id="schedulerImportScan" class="primary" type="button">선택한 캐릭터의 보스 조회</button>
+        </div>
       </section>
       <section id="schedulerImportPreview" aria-label="반영 미리보기" hidden>
         <p class="muted">기존 파티와 메모는 유지하고, 선택한 난이도와 일치하는 격파만 반영해요.</p>

@@ -6,17 +6,38 @@ export function setupRaidSelection(board, dock, complete) {
   const cancel = dock.querySelector("[data-cancel-selection]");
   const bounds = dock.querySelector("[data-selected-count]");
   let gesture;
+  let available = new Map();
+  let rows = [];
   let selected = new Set();
+  let committing = false;
   let suppressClick = false;
 
-  function select(rows) {
-    for (const row of selected) {
-      if (!rows.has(row)) row.classList.remove("drag-selected");
-    }
+  function paint() {
     for (const row of rows) {
-      if (!selected.has(row)) row.classList.add("drag-selected");
+      const marked = selected.has(row.dataset.raid);
+      row.classList.toggle("drag-selected", marked);
+      if (marked) row.setAttribute("aria-description", "일괄 격파 대상으로 선택됨");
+      else row.removeAttribute("aria-description");
     }
-    selected = rows;
+  }
+  function syncDock() {
+    const remaining = [...selected].filter((key) => !available.get(key).done).length;
+    const visible = new Set(
+      rows.filter((row) => !row.closest("[hidden], [inert]")).map((row) => row.dataset.raid),
+    );
+    const hidden = [...selected].filter((key) => !visible.has(key)).length;
+    bounds.textContent = selected.size + "개 선택" +
+      (hidden ? " · 숨겨진 보스 " + hidden + "개" : "");
+    action.textContent = remaining ? remaining + "개 격파" : "모두 격파됨";
+    action.disabled = committing || !remaining;
+    dock.hidden = selected.size === 0;
+  }
+  function refresh(raids = available) {
+    available = raids;
+    rows = [...board.querySelectorAll(".check-row")];
+    selected = new Set([...selected].filter((key) => available.has(key)));
+    paint();
+    syncDock();
   }
   function release() {
     const active = gesture;
@@ -29,16 +50,26 @@ export function setupRaidSelection(board, dock, complete) {
   }
   function reset() {
     release();
-    select(new Set());
-    dock.hidden = true;
+    selected.clear();
+    paint();
+    syncDock();
+  }
+  function interrupt() {
+    if (!gesture) return;
+    selected = gesture.base;
+    release();
+    paint();
+    syncDock();
   }
   function cancelSelection() {
-    const first = selected.values().next().value;
+    const first = rows.find((row) =>
+      selected.has(row.dataset.raid) && !row.closest("[hidden], [inert]"),
+    );
     reset();
     first?.focus({ preventScroll: true });
   }
   function updateRange() {
-    const { startX, startY, x, y, rows } = gesture;
+    const { startX, startY, x, y, rows, base } = gesture;
     const { scrollX, scrollY } = window;
     const endX = x + scrollX;
     const endY = y + scrollY;
@@ -49,21 +80,16 @@ export function setupRaidSelection(board, dock, complete) {
     const right = Math.max(startX, endX);
     const top = Math.min(startY, endY);
     const bottom = Math.max(startY, endY);
-    select(
-      new Set(
-        rows.filter((row) => {
-          const rect = row.getBoundingClientRect();
-          return (
-            rect.width &&
-            rect.height &&
-            rect.right + scrollX >= left &&
-            rect.left + scrollX <= right &&
-            rect.bottom + scrollY >= top &&
-            rect.top + scrollY <= bottom
-          );
-        }),
-      ),
-    );
+    selected = new Set(base);
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (
+        rect.width && rect.height &&
+        rect.right + scrollX >= left && rect.left + scrollX <= right &&
+        rect.bottom + scrollY >= top && rect.top + scrollY <= bottom
+      ) selected.add(row.dataset.raid);
+    }
+    paint();
   }
   function track() {
     if (!gesture?.dragging) return;
@@ -82,18 +108,19 @@ export function setupRaidSelection(board, dock, complete) {
 
   board.addEventListener("pointerdown", (event) => {
     suppressClick = false;
-    if (!desktop.matches || event.pointerType !== "mouse" || event.button !== 0)
+    if (committing || !desktop.matches || event.pointerType !== "mouse" || event.button !== 0)
       return;
     const row = event.target.closest(".check-row");
     if (!row || row.closest("[hidden], [inert], .fold-motion")) return;
-    reset();
+    interrupt();
     gesture = {
+      base: new Set(selected),
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       startX: event.clientX + window.scrollX,
       startY: event.clientY + window.scrollY,
-      rows: [...board.querySelectorAll(".check-row")].filter(
+      rows: rows.filter(
         (item) => !item.closest("[hidden], [inert], .fold-motion"),
       ),
     };
@@ -104,17 +131,28 @@ export function setupRaidSelection(board, dock, complete) {
   board.addEventListener(
     "click",
     (event) => {
-      if (!suppressClick || !event.detail) return;
-      suppressClick = false;
+      if (suppressClick && event.detail) {
+        suppressClick = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const row = event.target.closest(".check-row");
+      if (!selected.size || !row || !available.has(row.dataset.raid)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (!committing) {
+        selected.add(row.dataset.raid);
+        paint();
+        syncDock();
+      }
     },
     true,
   );
   window.addEventListener("pointermove", (event) => {
     if (gesture?.id !== event.pointerId) return;
     if (!(event.buttons & 1)) {
-      reset();
+      interrupt();
       return;
     }
     gesture.x = event.clientX;
@@ -139,26 +177,35 @@ export function setupRaidSelection(board, dock, complete) {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
       updateRange();
-      const remaining = [...selected].filter(
-        (row) => row.getAttribute("aria-pressed") === "false",
-      ).length;
-      bounds.textContent = selected.size + "개 선택";
-      action.textContent = remaining ? remaining + "개 격파" : "모두 격파됨";
-      action.disabled = !remaining;
-      dock.hidden = selected.size === 0;
-      if (!dock.hidden) (remaining ? action : cancel).focus({ preventScroll: true });
+      syncDock();
     }
     release();
   });
   window.addEventListener("pointercancel", (event) => {
-    if (gesture?.id === event.pointerId) reset();
+    if (gesture?.id === event.pointerId) interrupt();
   });
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && (gesture || selected.size)) cancelSelection();
+    if (event.key === "Escape" && !event.defaultPrevented &&
+        !document.querySelector("dialog[open]") && (gesture || selected.size))
+      cancelSelection();
   });
-  window.addEventListener("blur", reset);
-  desktop.addEventListener("change", reset);
-  action.onclick = () => complete([...selected]);
+  window.addEventListener("blur", interrupt);
+  desktop.addEventListener("change", interrupt);
+  action.onclick = async () => {
+    if (committing) return;
+    const batch = [...selected];
+    committing = true;
+    syncDock();
+    try {
+      if (await complete(batch.map((key) => available.get(key)))) {
+        for (const key of batch) selected.delete(key);
+        paint();
+      }
+    } finally {
+      committing = false;
+      syncDock();
+    }
+  };
   cancel.onclick = cancelSelection;
-  return { reset };
+  return { interrupt, refresh, reset };
 }
