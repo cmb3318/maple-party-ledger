@@ -33,13 +33,13 @@
           <button id="addCharacter" class="primary">+ 캐릭터 추가</button>
         </div>
       </div>
-      <section class="earnings" aria-label="결정석 수입" aria-live="polite">
+      <section class="earnings" aria-label="결정석 수입">
         <div class="earnings-period weekly">
           <h2>주간</h2>
           <span class="earnings-percent" id="weeklyPercent" aria-hidden="true">0.00%</span>
           <div class="earnings-money">
-            <div><span>획득</span><strong id="weeklyDone"></strong></div>
-            <div><span>예상</span><strong id="weeklyTotal"></strong></div>
+            <div class="earnings-earned"><span>획득</span><strong id="weeklyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
+            <div class="earnings-estimate"><span>예상</span><strong id="weeklyTotal"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
           </div>
           <small id="weeklyCleared"></small>
           <progress
@@ -53,8 +53,8 @@
           <h2>월간</h2>
           <span class="earnings-percent" id="monthlyPercent" aria-hidden="true">0.00%</span>
           <div class="earnings-money">
-            <div><span>획득</span><strong id="monthlyDone"></strong></div>
-            <div><span>예상</span><strong id="monthlyTotal"></strong></div>
+            <div class="earnings-earned"><span>획득</span><strong id="monthlyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
+            <div class="earnings-estimate"><span>예상</span><strong id="monthlyTotal"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
           </div>
           <small id="monthlyCleared"></small>
           <progress

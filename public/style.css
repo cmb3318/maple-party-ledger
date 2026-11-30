@@ -255,16 +255,17 @@ dialog,
   );
   box-shadow: inset -2px 0 color-mix(in srgb, var(--glow) 62%, var(--well));
   transform: translateX(var(--earnings-offset, -100%));
-  transition: transform 420ms cubic-bezier(.22, .7, .3, 1);
 }
 .earnings-period .earnings-percent {
   justify-self: end;
+  min-inline-size: calc(7ch + 0.66rem);
   padding: 0.1rem 0.33rem;
   color: var(--glow);
   background: var(--well);
   font-size: clamp(0.75rem, 1.65vw, 0.95rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 .earnings-money,
 .earnings-period > small {
@@ -281,8 +282,9 @@ dialog,
   align-items: baseline;
   column-gap: 0.3rem;
 }
-.earnings-money > div:last-child strong {
+.earnings-estimate strong {
   color: var(--ink);
+  opacity: 0.65;
 }
 .earnings span,
 .earnings small {
@@ -304,6 +306,11 @@ dialog,
 }
 .earnings .money-unit {
   white-space: nowrap;
+}
+@media (min-width: 651px) {
+  .earnings .earnings-estimate strong {
+    font-size: clamp(0.77rem, 1.55vw, 1rem);
+  }
 }
 .toolbar {
   display: flex;

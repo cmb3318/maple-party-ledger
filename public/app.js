@@ -8,6 +8,7 @@ import { captureHistory } from "./history-data.js";
 import { setupHistory } from "./history-view.js";
 import { setupSettingsTransfer } from "./settings-transfer-view.js";
 import { setupSchedulerImport } from "./scheduler-import-view.js";
+import { setupEarningsMotion } from "./earnings-motion.js";
 import {
   bosses,
   bossViewOrder,
@@ -218,6 +219,10 @@ $("add").onsubmit = async (event) => {
 };
 
 const number = new Intl.NumberFormat("ko-KR");
+const earningsMotion = {
+  weekly: setupEarningsMotion($("weeklyProgress").parentElement, { number, reduceMotion }),
+  monthly: setupEarningsMotion($("monthlyProgress").parentElement, { number, reduceMotion }),
+};
 const meso = (n) => number.format(n) + " 메소";
 const raidKey = ({ character, boss }) => character.name + "-" + boss.id;
 const cycleName = (cycle) => (cycle === "monthly" ? "월간" : "주간");
@@ -860,26 +865,10 @@ function render({
       .querySelector('[data-focus="' + CSS.escape(focus) + '"]')
       ?.focus({ preventScroll: true });
 }
-function showMoney(id, value) {
-  const unit = el("small", " 메소", "money-unit");
-  $(id).replaceChildren(el("span", number.format(value), "money-number"), unit);
-}
 function showEarnings(cycle, { planned, done, count, cleared }) {
-  showMoney(cycle + "Done", done);
-  showMoney(cycle + "Total", planned);
   $(cycle + "Cleared").textContent =
     cycleName(cycle) + " 보스 진행률 " + cleared + "/" + count;
-  const progress = $(cycle + "Progress");
-  const percentage = planned ? Math.min(100, Math.max(0, (done / planned) * 100)) : 0;
-  const formatted = percentage.toFixed(2) + "%";
-  $(cycle + "Percent").textContent = formatted;
-  progress.parentElement.style.setProperty("--earnings-offset", (percentage - 100) + "%");
-  progress.max = planned || 1;
-  progress.value = done;
-  progress.setAttribute(
-    "aria-valuetext",
-    formatted + " · 획득 " + meso(done) + " / 예상 " + meso(planned),
-  );
+  earningsMotion[cycle]({ planned, done });
 }
 function refreshBoardActions(now, selectable) {
   selection.refresh(selectable);
