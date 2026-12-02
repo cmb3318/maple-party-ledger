@@ -59,11 +59,21 @@ function redirect(url, cookies = []) {
   for (const item of cookies) result.append("Set-Cookie", item);
   return new Response(null, { status: 303, headers: result });
 }
-function finish(status, flow = "sync", session = "") {
-  return redirect("/?nexon=" + status + "&flow=" + flow, [
+function finish(status, flow = "sync", session = "", detail = "") {
+  const query = new URLSearchParams({ nexon: status, flow });
+  if (detail) query.set("nexon_error", detail);
+  return redirect("/?" + query, [
     cookie(stateCookie),
     ...(session ? [cookie(sessionCookie, session, twoWeeks)] : []),
   ]);
+}
+function callbackFailure(stage, flow, error) {
+  const providerCode = error instanceof ProviderError &&
+    /^OPENAPI\d{5}$/.test(error.code ?? "") ? error.code : "";
+  console.warn("Nexon login callback failed", {
+    stage, providerCode, providerStatus: error instanceof ProviderError ? error.status : undefined,
+  });
+  return finish(stage, flow, "", providerCode);
 }
 function configured(env, url) {
   return Boolean(env.NEXON_SESSIONS && env.NEXON_OPEN_ID_CLIENT_ID &&
@@ -84,26 +94,28 @@ async function call(url, init) {
   const response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10000) });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body || body.error)
-    throw new ProviderError(response.status, body?.error?.name);
+    throw new ProviderError(response.status, body?.error?.name ?? body?.error);
   return body;
 }
 const bearer = (token) => ({ Authorization: "Bearer " + token });
 const expires = (seconds, maximum) =>
-  Math.max(0, Math.min(maximum, Math.floor(Number(seconds) || 0)));
+  Math.max(0, Math.min(maximum, Math.floor(Number(seconds ?? maximum) || 0)));
 
-async function tokenRequest(env, grant, parameter, value) {
-  const body = await call(openId + "token", {
+async function tokenRequest(env, fields) {
+  const response = await call(openId + "token", {
     method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      grant_type: grant, client_id: env.NEXON_OPEN_ID_CLIENT_ID,
-      client_secret: env.NEXON_OPEN_ID_CLIENT_SECRET, [parameter]: value,
+      client_id: env.NEXON_OPEN_ID_CLIENT_ID.trim(),
+      client_secret: env.NEXON_OPEN_ID_CLIENT_SECRET.trim(), ...fields,
     }),
   });
+  const body = response.result ?? response;
   const access = expires(body.expires_in, 1800);
   const refresh = expires(body.refresh_token_expires_in, twoWeeks);
   if (typeof body.access_token !== "string" || !body.access_token ||
       typeof body.refresh_token !== "string" || !body.refresh_token || !access || !refresh)
-    throw new ProviderError(502);
+    throw new ProviderError(502, "invalid_token_response");
   return { values: { access: body.access_token, refresh: body.refresh_token }, access, refresh };
 }
 async function begin(request, url, env, db) {
@@ -120,7 +132,7 @@ async function begin(request, url, env, db) {
   ]);
   const target = new URL(openId + "authorize");
   target.search = new URLSearchParams({
-    response_type: "code", client_id: env.NEXON_OPEN_ID_CLIENT_ID,
+    response_type: "code", client_id: env.NEXON_OPEN_ID_CLIENT_ID.trim(),
     redirect_uri: env.NEXON_OPEN_ID_ORIGIN + callbackPath, scope: scopes.join(","), state,
   });
   return redirect(target.href, [cookie(stateCookie, state, loginLifetime)]);
@@ -135,11 +147,17 @@ async function complete(request, url, env, db) {
   const code = url.searchParams.get("code");
   if (!code || code.length > 2048 || url.searchParams.getAll("code").length !== 1)
     return finish("cancelled", login.flow);
+  let stage = "token_failed";
   try {
-    const token = await tokenRequest(env, "authorization_code", "code", code);
+    const token = await tokenRequest(env, {
+      grant_type: "authorization_code", code,
+      redirect_uri: env.NEXON_OPEN_ID_ORIGIN + callbackPath,
+    });
+    stage = "identity_failed";
     const info = await call(openId + "userinfo", { headers: bearer(token.values.access) });
     if (!Array.isArray(info.result?.scope) || !scopes.every((scope) => info.result.scope.includes(scope)))
       return finish("consent", login.flow);
+    stage = "session_failed";
     const session = random();
     const id = await digest(session);
     const payload = await seal(token.values, await cipher(env.NEXON_OPEN_ID_CLIENT_SECRET, "tokens"), id);
@@ -150,8 +168,8 @@ async function complete(request, url, env, db) {
     if (old) writes.push(db.prepare("DELETE FROM nexon_sessions WHERE id = ?").bind(await digest(old)));
     await db.batch(writes);
     return finish("connected", login.flow, session);
-  } catch {
-    return finish("failed", login.flow);
+  } catch (error) {
+    return callbackFailure(stage, login.flow, error);
   }
 }
 
@@ -173,7 +191,7 @@ async function accessToken(session, env, db) {
       .bind(lease, session.id, now, session.access_until, now).first();
     if (lock) {
       try {
-        const token = await tokenRequest(env, "refresh_token", "refresh_token", values.refresh);
+        const token = await tokenRequest(env, { grant_type: "refresh_token", refresh_token: values.refresh });
         const updated = await db.prepare("UPDATE nexon_sessions SET payload = ?, access_until = ?, expires_at = ?, refresh_lock = 0 WHERE id = ? AND refresh_lock = ? RETURNING id")
           .bind(await seal(token.values, key, session.id), Date.now() + token.access * 1000,
             Date.now() + token.refresh * 1000, session.id, lease).first();
@@ -273,7 +291,7 @@ export async function onRequest({ request, env, params }) {
       return await characterLookup(action, url, session, handleKey, env, db);
     return json({ error: "not_found" }, 404);
   } catch (error) {
-    if (action === "callback") return finish("failed");
+    if (action === "callback") return callbackFailure("session_failed", "sync", error);
     if (action === "session") return json({ available: false, connected: false }, 503);
     if (error instanceof ProviderError) {
       if ((error.status === 401 || error.code === "OPENAPI00012") && action !== "appearance") {

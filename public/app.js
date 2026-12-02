@@ -1330,16 +1330,23 @@ openId.ready.then(() => {
   const url = new URL(location.href);
   const status = url.searchParams.get("nexon");
   const flow = url.searchParams.get("flow");
+  const errorCode = url.searchParams.get("nexon_error");
   if (status) {
     url.searchParams.delete("nexon");
     url.searchParams.delete("flow");
+    url.searchParams.delete("nexon_error");
     history.replaceState(history.state, "", url);
-    const message = {
+    let message = {
       connected: openId.connected ? "connected" : "넥슨 연결을 확인할 수 없어요.",
       cancelled: "넥슨 로그인이 취소됐어요.",
       consent: "캐릭터 목록과 스케줄러 정보 제공에 동의하면 연결할 수 있어요.",
       invalid: "로그인 요청이 만료됐어요. 다시 시도해 주세요.",
+      token_failed: "넥슨 로그인 토큰을 발급받지 못했어요. 다시 로그인해 주세요. (N1)",
+      identity_failed: "넥슨이 반환한 정보 제공 동의를 확인하지 못했어요. (N2)",
+      session_failed: "메이플가계부에 로그인 세션을 저장하지 못했어요. (N3)",
     }[status] || "넥슨 연결을 완료하지 못했어요. 다시 시도해 주세요.";
+    if (/^(token|identity|session)_failed$/.test(status) && /^OPENAPI\d{5}$/.test(errorCode ?? ""))
+      message += " " + errorCode;
     if (flow === "import") schedulerImport.open(message);
     else schedulerSync.open(message);
   }

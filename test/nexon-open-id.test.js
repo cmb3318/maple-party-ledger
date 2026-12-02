@@ -61,11 +61,14 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
     let tokenCalls = 0;
     let refreshCalls = 0;
     let schedulerCalls = 0;
+    let denyToken = false;
+    const diagnostics = t.mock.method(console, "warn", () => {});
     t.mock.method(globalThis, "fetch", async (url, init) => {
       assert.equal(init.redirect, "error");
       if (url === "https://openid.nexon.com/oauth2/token") {
         tokenCalls++;
         assert.equal(init.method, "POST");
+        assert.equal(init.headers["Content-Type"], "application/x-www-form-urlencoded");
         assert.equal(init.body.get("client_secret"), env.NEXON_OPEN_ID_CLIENT_SECRET);
         if (init.body.get("grant_type") === "refresh_token") {
           refreshCalls++;
@@ -74,11 +77,19 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
         } else {
           assert.equal(init.body.get("grant_type"), "authorization_code");
           assert.equal(init.body.get("code"), "approved");
+          assert.equal(init.body.get("redirect_uri"), origin + path + "callback");
         }
-        return Response.json({
+        if (denyToken) return Response.json({
+          error: { name: "OPENAPI00005", message: "private diagnostic from provider" },
+        }, { status: 401 });
+        const issued = {
           token_type: "Bearer", access_token: "private-access-" + tokenCalls, expires_in: 1800,
           refresh_token: "private-refresh-" + tokenCalls, refresh_token_expires_in: 1209600,
-        });
+        };
+        if (init.body.get("grant_type") !== "refresh_token") return Response.json(issued);
+        return Response.json({ result: {
+          token_type: issued.token_type, access_token: issued.access_token, refresh_token: issued.refresh_token,
+        } });
       }
       assert.match(init.headers.Authorization, /^Bearer private-access-\d+$/);
       if (url.endsWith("/userinfo")) return Response.json({
@@ -146,4 +157,10 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
     assert.equal((await request("logout", "", session, { method: "POST", headers: { Origin: "https://other.example" } })).status, 403);
     assert.equal((await request("logout", "", session, { method: "POST", headers: { Origin: origin } })).status, 204);
     assert.equal((await request("roster", "", session)).status, 401);
+
+    denyToken = true;
+    const deniedLogin = await begin();
+    const denied = await request("callback", "?code=approved&state=" + deniedLogin.state, deniedLogin.cookie);
+    assert.equal(denied.headers.get("Location"), "/?nexon=token_failed&flow=import&nexon_error=OPENAPI00005");
+    assert.doesNotMatch(JSON.stringify(diagnostics.mock.calls[0].arguments), /private diagnostic|private-refresh|client-secret/);
   });
