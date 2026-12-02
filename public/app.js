@@ -1345,7 +1345,8 @@ openId.ready.then(() => {
       identity_failed: "넥슨이 반환한 정보 제공 동의를 확인하지 못했어요. (N2)",
       session_failed: "메이플가계부에 로그인 세션을 저장하지 못했어요. (N3)",
     }[status] || "넥슨 연결을 완료하지 못했어요. 다시 시도해 주세요.";
-    if (/^(token|identity|session)_failed$/.test(status) && /^OPENAPI\d{5}$/.test(errorCode ?? ""))
+    if (/^(token|identity|session)_failed$/.test(status) &&
+        /^(OPENAPI\d{5}|HTTP[1-5]\d{2}|TOKEN_RESPONSE|UPSTREAM_TIMEOUT|UPSTREAM_CONNECTION)$/.test(errorCode ?? ""))
       message += " " + errorCode;
     if (flow === "import") schedulerImport.open(message);
     else schedulerSync.open(message);

@@ -64,7 +64,7 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
     let denyToken = false;
     const diagnostics = t.mock.method(console, "warn", () => {});
     t.mock.method(globalThis, "fetch", async (url, init) => {
-      assert.equal(init.redirect, "error");
+      assert.equal(init.redirect, "manual");
       if (url === "https://openid.nexon.com/oauth2/token") {
         tokenCalls++;
         assert.equal(init.method, "POST");

@@ -68,8 +68,14 @@ function finish(status, flow = "sync", session = "", detail = "") {
   ]);
 }
 function callbackFailure(stage, flow, error) {
-  const providerCode = error instanceof ProviderError &&
-    /^OPENAPI\d{5}$/.test(error.code ?? "") ? error.code : "";
+  let providerCode = "";
+  if (error instanceof ProviderError) {
+    if (/^OPENAPI\d{5}$/.test(error.code ?? "")) providerCode = error.code;
+    else if (error.code === "invalid_token_response") providerCode = "TOKEN_RESPONSE";
+    else if (error.code === "upstream_timeout") providerCode = "UPSTREAM_TIMEOUT";
+    else if (error.code === "upstream_unreachable") providerCode = "UPSTREAM_CONNECTION";
+    else if (error.status >= 100 && error.status <= 599) providerCode = "HTTP" + error.status;
+  }
   console.warn("Nexon login callback failed", {
     stage, providerCode, providerStatus: error instanceof ProviderError ? error.status : undefined,
   });
@@ -91,7 +97,15 @@ class ProviderError extends Error {
   }
 }
 async function call(url, init) {
-  const response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10000) });
+  let response;
+  try {
+    response = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10000) });
+  } catch (error) {
+    const code = error.name === "TimeoutError" || error.name === "AbortError"
+      ? "upstream_timeout"
+      : "upstream_unreachable";
+    throw new ProviderError(0, code);
+  }
   const body = await response.json().catch(() => null);
   if (!response.ok || !body || body.error)
     throw new ProviderError(response.status, body?.error?.name ?? body?.error);
