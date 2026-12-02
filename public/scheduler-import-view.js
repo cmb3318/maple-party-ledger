@@ -6,7 +6,7 @@ import { applySchedulerImport, previewSchedulerImport } from "./scheduler-import
 import { portrait } from "./raid-images.js";
 
 const featuredCount = 8;
-export function setupSchedulerImport({ getState, update, canSave, showCharacters, el }) {
+export function setupSchedulerImport({ getState, update, canSave, showCharacters, openId, el }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $("schedulerImportDialog");
   const auth = $("schedulerImportAuth");
@@ -18,6 +18,8 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
   const previewSection = $("schedulerImportPreview");
   const result = $("schedulerImportStatus");
   const keyInput = $("schedulerImportKey");
+  const login = $("schedulerImportLogin");
+  const fromAccount = $("schedulerImportAccount");
   let controller;
   let request;
   let roster = [];
@@ -45,10 +47,21 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
     result.textContent = "";
     show(auth);
   }
-  function open() {
+  function showProvider() {
+    login.hidden = !openId.available || openId.connected;
+    fromAccount.hidden = !openId.connected;
+    fromAccount.disabled = Boolean(controller);
+  }
+  async function open(authResult) {
     if (dialog.open || applying) return;
     reset();
+    showProvider();
     dialog.showModal();
+    if (authResult && authResult !== "connected") result.textContent = authResult;
+    await openId.refresh();
+    showProvider();
+    if (dialog.open && authResult === "connected" && openId.connected)
+      loadRoster(openId.request);
   }
   function checkbox(on, label) {
     const input = el("input");
@@ -158,14 +171,12 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
     show(previewSection);
   }
 
-  $("schedulerImportAuth").onsubmit = async (event) => {
-    event.preventDefault();
-    const supplied = keyInput.value.trim();
-    if (!supplied || controller) return;
-    keyInput.value = "";
+  async function loadRoster(makeRequest) {
+    if (controller) return;
     const run = new AbortController();
     controller = run;
-    request = schedulerRequest(supplied, run.signal);
+    request = makeRequest(run.signal);
+    showProvider();
     $("schedulerImportConnect").disabled = true;
     result.textContent = "넥슨에서 캐릭터 목록을 불러오는 중이에요…";
     try {
@@ -174,15 +185,28 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
         roster = owned;
         const tiles = renderRoster();
         if (roster.length) portraitLoading = loadRosterPortraits(tiles, request, run.signal);
-        else controller = request = undefined;
+        else {
+          controller = request = undefined;
+          $("schedulerImportConnect").disabled = false;
+          showProvider();
+        }
       }
     } catch (error) {
       if (!run.signal.aborted) {
         controller = request = undefined;
         $("schedulerImportConnect").disabled = false;
         result.textContent = schedulerError(error);
+        showProvider();
       }
     }
+  }
+  fromAccount.onclick = () => loadRoster(openId.request);
+  $("schedulerImportAuth").onsubmit = (event) => {
+    event.preventDefault();
+    const supplied = keyInput.value.trim();
+    if (!supplied || controller) return;
+    keyInput.value = "";
+    loadRoster((signal) => schedulerRequest(supplied, signal));
   };
   rosterToggle.onclick = () => expandRoster(extra.inert);
   picker.onchange = updateRosterStatus;
@@ -224,6 +248,7 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
         scan.disabled = false;
         picker.inert = false;
         rosterToggle.disabled = false;
+        showProvider();
       }
     }
   };

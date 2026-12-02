@@ -107,7 +107,7 @@ export function schedulerCandidates(snapshot, raids, now = Date.now()) {
   });
 }
 
-class NexonError extends Error {}
+export class NexonError extends Error {}
 function reason(status, code) {
   if (code === "OPENAPI00005" || status === 401)
     return "API 키가 유효하지 않아요.";
@@ -180,7 +180,7 @@ async function readScheduler(request, owner) {
 }
 
 export async function scanSchedulerCharacters({
-  request, characters, signal, images, onProgress = () => {}, now = Date.now(),
+  request, characters, signal, images, onProgress = () => {}, now,
 }) {
   const results = [];
   for (const [index, owner] of characters.entries()) {
@@ -191,12 +191,12 @@ export async function scanSchedulerCharacters({
     const profile = {
       name, world, job: String(owner.character_class ?? ""),
       level: Number(owner.character_level) || null,
-      image: "", fetchedAt: now,
+      image: "", fetchedAt: now ?? Date.now(),
     };
     const entry = { profile, plans: [], schedulerError: "", imageError: false };
     try {
       const snapshot = await readScheduler(request, owner);
-      entry.plans = schedulerPlan(snapshot, now);
+      entry.plans = schedulerPlan(snapshot, now ?? Date.now());
     } catch (error) {
       signal.throwIfAborted();
       entry.schedulerError = schedulerError(error);
@@ -226,8 +226,8 @@ export async function fetchSchedulerChanges({
   signal,
   onProgress,
   fetcher = fetch,
+  request = schedulerRequest(key, signal, fetcher),
 }) {
-  const request = schedulerRequest(key, signal, fetcher);
   const owned = await schedulerRoster(request);
   const groups = new Map();
   for (const raid of raids) {

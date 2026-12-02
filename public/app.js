@@ -9,6 +9,7 @@ import { setupHistory } from "./history-view.js";
 import { setupSettingsTransfer } from "./settings-transfer-view.js";
 import { setupSchedulerImport } from "./scheduler-import-view.js";
 import { setupSchedulerSync } from "./scheduler-sync-view.js";
+import { setupNexonOpenId } from "./nexon-open-id.js";
 import { setupEarningsMotion } from "./earnings-motion.js";
 import {
   bosses,
@@ -1274,12 +1275,14 @@ const records = setupRecords({
   partyName,
   signalRaid,
 });
+const openId = setupNexonOpenId();
 const schedulerSync = setupSchedulerSync({
   getRaids: () => plannedRaids(state).filter((raid) => !raid.done),
   apply: (entries, options) => {
     if (!options?.automatic) setInteraction("check");
     return records.applyScheduler(entries, options);
   },
+  openId,
   el,
 });
 const analytics = setupHistory({
@@ -1300,6 +1303,7 @@ const schedulerImport = setupSchedulerImport({
   update,
   canSave: () => !temporary,
   showCharacters: () => { mode = "characters"; },
+  openId,
   el,
 });
 $("openSchedulerImport").onclick = () => {
@@ -1320,4 +1324,23 @@ function openRecordLink() {
 }
 window.addEventListener("hashchange", openRecordLink);
 openRecordLink();
-schedulerSync.start();
+openId.ready.then(() => {
+  $("nexonPrivacy").hidden = !openId.available;
+  const url = new URL(location.href);
+  const status = url.searchParams.get("nexon");
+  const flow = url.searchParams.get("flow");
+  if (status) {
+    url.searchParams.delete("nexon");
+    url.searchParams.delete("flow");
+    history.replaceState(history.state, "", url);
+    const message = {
+      connected: openId.connected ? "connected" : "넥슨 연결을 확인할 수 없어요.",
+      cancelled: "넥슨 로그인이 취소됐어요.",
+      consent: "캐릭터 목록과 스케줄러 정보 제공에 동의하면 연결할 수 있어요.",
+      invalid: "로그인 요청이 만료됐어요. 다시 시도해 주세요.",
+    }[status] || "넥슨 연결을 완료하지 못했어요. 다시 시도해 주세요.";
+    if (flow === "import") schedulerImport.open(message);
+    else schedulerSync.open(message);
+  }
+  schedulerSync.start();
+});

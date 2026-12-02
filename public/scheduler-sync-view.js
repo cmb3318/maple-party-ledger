@@ -8,14 +8,15 @@ const validKey = (value) =>
 function readSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (validKey(saved?.key)) return { key: saved.key, enabled: saved.enabled === true };
+    if (saved && typeof saved === "object")
+      return { key: validKey(saved.key) ? saved.key : "", enabled: saved.enabled === true };
   } catch {
     // A browser may block storage. One-time lookups still work.
   }
   return defaults;
 }
 
-export function setupSchedulerSync({ getRaids, apply, el }) {
+export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $("syncDialog");
   const input = $("syncKey");
@@ -26,19 +27,24 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
   const results = $("syncResults");
   const status = $("syncStatus");
   const autoStatus = $("syncAutoStatus");
+  const logout = $("syncNexonLogout");
   let settings = readSettings();
   let manual;
   let automatic;
   let previews = [];
 
   function renderSettings() {
-    toggle.disabled = !settings.key;
+    toggle.disabled = !settings.key && !openId.connected && !settings.enabled;
     toggle.checked = settings.enabled;
     $("syncAutoState").textContent = settings.enabled ? "ON" : "OFF";
     save.textContent = settings.key ? "키 변경" : "키 등록";
     forget.hidden = !settings.key;
     input.placeholder = settings.key ? "이 브라우저에 키 등록됨" : "";
     previewButton.disabled = Boolean(manual || automatic);
+    $("syncNexon").hidden = !openId.available;
+    $("syncNexonLogin").hidden = openId.connected;
+    logout.hidden = !openId.connected;
+    $("syncNexonConnected").hidden = !openId.connected;
   }
   function stopAutomatic() {
     automatic?.abort();
@@ -68,7 +74,7 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
   }
   function store(next) {
     try {
-      if (next.key) localStorage.setItem(storageKey, JSON.stringify(next));
+      if (next.key || next.enabled) localStorage.setItem(storageKey, JSON.stringify(next));
       else localStorage.removeItem(storageKey);
     } catch {
       status.textContent = "이 브라우저에 연동 설정을 저장할 수 없어요.";
@@ -99,10 +105,26 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
   };
   forget.onclick = () => {
     resetManual();
-    if (store(defaults)) status.textContent = "등록한 API 키를 삭제했어요.";
+    if (store({ key: "", enabled: openId.connected && settings.enabled }))
+      status.textContent = "등록한 API 키를 삭제했어요.";
+  };
+  logout.onclick = async () => {
+    logout.disabled = true;
+    stopAutomatic();
+    resetManual();
+    try {
+      await openId.logout();
+      if (!settings.key && settings.enabled) store(defaults);
+      status.textContent = "메이플가계부에서 넥슨 연결을 해제했어요.";
+    } catch (error) {
+      status.textContent = schedulerError(error);
+    } finally {
+      logout.disabled = false;
+      renderSettings();
+    }
   };
   toggle.onchange = () => {
-    if (!settings.key) {
+    if (!settings.key && !openId.connected && toggle.checked) {
       renderSettings();
       return;
     }
@@ -117,8 +139,15 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
   };
 
   async function start() {
+    await openId.ready;
     loadSettings();
     if (!settings.enabled || automatic) return;
+    const byAccount = openId.connected;
+    if (!byAccount && !settings.key) {
+      autoStatus.textContent = "넥슨에 다시 로그인하면 자동 갱신을 이어갈 수 있어요.";
+      renderSettings();
+      return;
+    }
     const raids = getRaids();
     if (!raids.length) {
       autoStatus.textContent = "자동 갱신할 미격파 보스가 없어요.";
@@ -136,7 +165,9 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
     };
     try {
       const result = await fetchSchedulerChanges({
-        key, raids, signal: run.signal, onProgress: (index, count) => {
+        key, raids, signal: run.signal,
+        request: byAccount ? openId.request(run.signal) : undefined,
+        onProgress: (index, count) => {
           if (!run.signal.aborted)
             autoStatus.textContent = "자동 갱신 중 · " + index + "/" + count;
         },
@@ -186,9 +217,10 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
   $("syncForm").onsubmit = async (event) => {
     event.preventDefault();
     if (manual || automatic) return;
-    const typed = readInput(!settings.key);
+    const typed = readInput(!settings.key && !openId.connected);
     const key = typed || settings.key;
-    if (typed === null || !key) return;
+    const byAccount = !typed && openId.connected;
+    if (typed === null || (!key && !byAccount)) return;
     input.value = "";
     clearPreview();
     const raids = getRaids();
@@ -202,7 +234,9 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
     status.textContent = "넥슨 계정의 캐릭터를 확인하고 있어요…";
     try {
       const result = await fetchSchedulerChanges({
-        key, raids, signal: run.signal, onProgress: (index, count) => {
+        key, raids, signal: run.signal,
+        request: byAccount ? openId.request(run.signal) : undefined,
+        onProgress: (index, count) => {
           if (!run.signal.aborted) status.textContent = "스케줄러 확인 중 · " + index + "/" + count;
         },
       });
@@ -227,11 +261,16 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
     apply(selected);
   };
 
-  function open() {
+  function open(authResult) {
     if (dialog.open) return;
     loadSettings();
     resetManual();
     dialog.showModal();
+    if (typeof authResult === "string")
+      status.textContent = authResult === "connected"
+        ? "넥슨 계정을 연결했어요."
+        : authResult;
+    openId.refresh().then(renderSettings);
   }
   $("openSync").onclick = $("quickSync").onclick = open;
   dialog.addEventListener("close", resetManual);
@@ -242,9 +281,12 @@ export function setupSchedulerSync({ getRaids, apply, el }) {
     stopAutomatic();
     resetManual();
   });
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) start();
+  window.addEventListener("pageshow", async (event) => {
+    if (event.persisted) {
+      await openId.refresh();
+      start();
+    }
   });
   renderSettings();
-  return { start };
+  return { start, open };
 }

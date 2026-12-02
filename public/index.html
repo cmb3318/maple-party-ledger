@@ -150,9 +150,10 @@
       </section>
       <section>
         <h3>개인정보처리방침</h3>
-        <p>캐릭터 정보, 파티·보스 설정과 메모, 격파 및 분석 기록은 이 사이트에 접속한 브라우저에 저장합니다. 사이트 자체의 회원가입, 광고 추적 및 서버 동기화 기능은 제공하지 않습니다. 브라우저에서 사이트 데이터를 삭제하면 저장 기록도 삭제됩니다.</p>
+        <p>캐릭터 정보, 파티·보스 설정과 메모, 격파 및 분석 기록은 이 사이트에 접속한 브라우저에 저장합니다. 사이트 자체의 회원가입, 광고 추적 및 기기 간 기록 동기화 기능은 제공하지 않습니다. 브라우저에서 사이트 데이터를 삭제하면 저장 기록도 삭제됩니다.</p>
         <p>캐릭터 조회를 요청하면 입력한 닉네임을 넥슨 API에 전달합니다. 조회한 공개 정보는 Cloudflare에 최대 5분간 임시 저장하며, 접속 IP는 조회 한도를 적용하는 데 사용합니다.</p>
         <p>개인 API 키를 등록하면 이 브라우저에 저장합니다. 키는 넥슨 API에 직접 전송하며 메이플가계부 서버나 설정 내보내기 파일에 포함하지 않습니다. API 기반 갱신을 켜면 접속 시 등록된 캐릭터의 스케줄러를 조회합니다. API 키 연동 창에서 등록을 해제할 수 있습니다.</p>
+        <p id="nexonPrivacy" hidden>넥슨 로그인에 동의하면 캐릭터 목록과 보스 스케줄러를 조회합니다. 로그인 토큰은 Cloudflare 서버에 암호화해 보관하며, 갱신 토큰은 발급 후 최대 14일 동안 유효합니다. API 키 연동 창에서 넥슨 연결을 해제하면 서버에 보관한 현재 세션을 삭제합니다. 정보 제공 동의는 넥슨 Open API 마이 페이지에서 철회할 수 있습니다.</p>
         <p>사이트 접속과 외부 리소스 표시 과정에서 Cloudflare, 넥슨, GitHub로 요청이 전송될 수 있습니다. 설정 파일은 브라우저에서 생성하고 읽습니다.</p>
         <div class="utility-links">
           <a href="https://member.nexon.com/policy/privacy.aspx">넥슨 개인정보처리방침</a>
@@ -344,6 +345,13 @@
           <h2 id="syncTitle">API 키 연동</h2>
           <button type="button" data-close>닫기</button>
         </header>
+        <div id="syncNexon" class="nexon-provider" hidden>
+          <a id="syncNexonLogin" class="nexon-login" href="/api/nexon/login?flow=sync">
+            <img src="/nexon-login-ko.png" alt="넥슨 로그인" />
+          </a>
+          <span id="syncNexonConnected" hidden>넥슨 계정 연결됨</span>
+          <button id="syncNexonLogout" type="button" hidden>넥슨 연결 해제</button>
+        </div>
         <label
           >메이플스토리 Open API 키
           <input
@@ -414,7 +422,13 @@
         <button type="button" data-close>닫기</button>
       </header>
       <form id="schedulerImportAuth">
-        <p class="muted">본인 계정의 Open API 키로 캐릭터를 찾고, 등록 보스와 격파 현황을 미리 볼 수 있어요.</p>
+        <p class="muted">캐릭터 목록과 등록 보스, 격파 현황을 미리 보고 가져올 항목을 선택할 수 있어요.</p>
+        <div class="nexon-provider">
+          <a id="schedulerImportLogin" class="nexon-login" href="/api/nexon/login?flow=import" hidden>
+            <img src="/nexon-login-ko.png" alt="넥슨 로그인" />
+          </a>
+          <button id="schedulerImportAccount" class="primary" type="button" hidden>연결된 넥슨 계정으로 가져오기</button>
+        </div>
         <label>메이플스토리 개인 API 키
           <input id="schedulerImportKey" type="password" maxlength="256"
             autocomplete="off" spellcheck="false" required />
