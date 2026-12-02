@@ -1332,12 +1332,13 @@ openId.ready.then(() => {
   const flow = url.searchParams.get("flow");
   const errorCode = url.searchParams.get("nexon_error");
   if (status) {
+    const connected = status === "connected" && openId.connected;
     url.searchParams.delete("nexon");
     url.searchParams.delete("flow");
     url.searchParams.delete("nexon_error");
     history.replaceState(history.state, "", url);
     let message = {
-      connected: openId.connected ? "connected" : "넥슨 연결을 확인할 수 없어요.",
+      connected: connected ? "connected" : "넥슨 연결을 확인할 수 없어요.",
       cancelled: "넥슨 로그인이 취소됐어요.",
       consent: "캐릭터 목록과 스케줄러 정보 제공에 동의하면 연결할 수 있어요.",
       invalid: "로그인 요청이 만료됐어요. 다시 시도해 주세요.",
@@ -1348,7 +1349,12 @@ openId.ready.then(() => {
     if (/^(token|identity|session)_failed$/.test(status) &&
         /^(OPENAPI\d{5}|HTTP[1-5]\d{2}|TOKEN_RESPONSE|UPSTREAM_TIMEOUT|UPSTREAM_CONNECTION)$/.test(errorCode ?? ""))
       message += " " + errorCode;
-    if (flow === "import") schedulerImport.open(message);
+    if (connected && !state.parties.length) {
+      setInteraction("settings");
+      openCharacter();
+      $("lookupMsg").textContent = "넥슨 계정이 연결됐어요. 스케줄러에서 캐릭터를 가져올 수 있어요.";
+      $("openSchedulerImport").focus();
+    } else if (flow === "import") schedulerImport.open(message);
     else schedulerSync.open(message);
   }
   schedulerSync.start();
