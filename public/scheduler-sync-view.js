@@ -34,6 +34,7 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   let previews = [];
 
   function renderSettings() {
+    $("mastNexonLogin").hidden = !openId.available || openId.connected || Boolean(settings.key);
     toggle.disabled = !settings.key && !openId.connected && !settings.enabled;
     toggle.checked = settings.enabled;
     $("syncAutoState").textContent = settings.enabled ? "ON" : "OFF";
@@ -287,6 +288,7 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
       start();
     }
   });
+  openId.onChange(renderSettings);
   renderSettings();
-  return { start, open };
+  return { start, open, hasSavedKey: () => Boolean(readSettings().key) };
 }

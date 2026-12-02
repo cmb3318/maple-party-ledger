@@ -1304,6 +1304,7 @@ const schedulerImport = setupSchedulerImport({
   canSave: () => !temporary,
   showCharacters: () => { mode = "characters"; },
   openId,
+  hasSavedKey: schedulerSync.hasSavedKey,
   el,
 });
 $("openSchedulerImport").onclick = () => {

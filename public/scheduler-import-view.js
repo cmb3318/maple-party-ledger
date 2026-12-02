@@ -6,7 +6,7 @@ import { applySchedulerImport, previewSchedulerImport } from "./scheduler-import
 import { portrait } from "./raid-images.js";
 
 const featuredCount = 8;
-export function setupSchedulerImport({ getState, update, canSave, showCharacters, openId, el }) {
+export function setupSchedulerImport({ getState, update, canSave, showCharacters, openId, hasSavedKey, el }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $("schedulerImportDialog");
   const auth = $("schedulerImportAuth");
@@ -48,7 +48,7 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
     show(auth);
   }
   function showProvider() {
-    login.hidden = !openId.available || openId.connected;
+    login.hidden = !openId.available || openId.connected || hasSavedKey();
     fromAccount.hidden = !openId.connected;
     fromAccount.disabled = Boolean(controller);
   }
@@ -296,5 +296,9 @@ export function setupSchedulerImport({ getState, update, canSave, showCharacters
   };
   dialog.addEventListener("close", reset);
   window.addEventListener("pagehide", reset);
+  window.addEventListener("storage", () => {
+    if (dialog.open) showProvider();
+  });
+  openId.onChange(showProvider);
   return { open };
 }

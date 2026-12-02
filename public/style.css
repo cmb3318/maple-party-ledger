@@ -1778,6 +1778,36 @@ button.record-row[aria-pressed="true"] {
   max-width: 100%;
   height: auto;
 }
+.mast-nexon-login {
+  flex: none;
+  width: 7.75rem;
+  animation: dialog-in 160ms ease-out both;
+}
+@media (max-width: 650px) {
+  .mast:has(.mast-nexon-login:not([hidden])) {
+    height: auto;
+    padding-block: 0.3rem;
+  }
+  .mast-actions:has(.mast-nexon-login:not([hidden])) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: end;
+    align-items: center;
+    gap: 0.12rem 0.4rem;
+  }
+  .mast-actions:has(.mast-nexon-login:not([hidden])) .week-label {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: end;
+    font-size: 0.72rem;
+  }
+  .mast:has(.mast-nexon-login:not([hidden])) :is(.brand, .record-button) {
+    white-space: nowrap;
+  }
+  .mast-nexon-login {
+    width: clamp(6.45rem, 36vw, 7.25rem);
+  }
+}
 .sync-auto {
   margin-top: 0.66rem;
   padding: 0.48rem 0.58rem;
