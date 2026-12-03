@@ -1,3 +1,5 @@
+import { createTreemap } from "./treemap.js";
+import { raidTreemap } from "./treemap-data.js";
 import { setupBulk } from "./bulk.js";
 import { setupBoardMotion } from "./board-motion.js";
 import { setupRaidSelection } from "./raid-selection.js";
@@ -11,6 +13,7 @@ import { setupSchedulerImport } from "./scheduler-import-view.js";
 import { setupSchedulerSync } from "./scheduler-sync-view.js";
 import { setupNexonOpenId } from "./nexon-open-id.js";
 import { setupEarningsMotion } from "./earnings-motion.js";
+import { formatMeso } from "./meso-format.js";
 import {
   bosses,
   bossViewOrder,
@@ -57,12 +60,31 @@ function load() {
 }
 let state = load();
 let mode = "characters";
+let proportional = false;
+let shownTreemapRaids = [];
 let interaction = "check";
 let busy = false;
 const soloKey = "solo";
 const folded = new Set([soloKey]);
 const boardCards = new Map();
 const board = $("board");
+const treemapBoard = $("treemapBoard");
+const treemap = createTreemap(treemapBoard, {
+  formatMeso,
+  onToggleBoss(node) {
+    if (!node.raid) return;
+    const raid = node.raid;
+    if (interaction === "settings") openRaid(raid);
+    else records.toggle(raid, !raid.done, period(raid.boss.cycle, selectionTime).key);
+  },
+  onZoomChange(nodes) {
+    shownTreemapRaids = treemapRaids(nodes);
+    refreshBoardActions(selectionTime, new Map());
+  },
+});
+function treemapRaids(nodes) {
+  return nodes.flatMap((node) => node.raid ? [node.raid] : treemapRaids(node.children ?? []));
+}
 const undoActions = [];
 let undoing = false;
 const undoHistory = {
@@ -222,8 +244,8 @@ $("add").onsubmit = async (event) => {
 
 const number = new Intl.NumberFormat("ko-KR");
 const earningsMotion = {
-  weekly: setupEarningsMotion($("weeklyProgress").parentElement, { number, reduceMotion }),
-  monthly: setupEarningsMotion($("monthlyProgress").parentElement, { number, reduceMotion }),
+  weekly: setupEarningsMotion($("weeklyProgress").parentElement, { reduceMotion }),
+  monthly: setupEarningsMotion($("monthlyProgress").parentElement, { reduceMotion }),
 };
 const meso = (n) => number.format(n) + " 메소";
 const raidKey = ({ character, boss }) => character.name + "-" + boss.id;
@@ -275,7 +297,7 @@ function raidRow(raid, grouping, now) {
         partyName(raid),
         size + "인",
         note,
-        meso(value),
+        formatMeso(value),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -297,7 +319,7 @@ function raidRow(raid, grouping, now) {
     const sizeTag = el("span", size + "인");
     sizeTag.dataset.motionField = "size";
     details.append(partyTag, sizeTag);
-    line.append(mark, identity, details, el("span", meso(value), "value"));
+    line.append(mark, identity, details, el("span", formatMeso(value), "value"));
     if (note) line.append(el("span", note, "raid-note"));
     return line;
   }
@@ -383,7 +405,7 @@ function raidRow(raid, grouping, now) {
   );
   if (note) edit.title = note;
   edit.dataset.focus = "raid-" + key;
-  line.append(identity, controls, el("span", meso(value), "value"), edit);
+  line.append(identity, controls, el("span", formatMeso(value), "value"), edit);
   if (note) line.append(el("small", note, "raid-note"));
   return line;
 }
@@ -395,8 +417,8 @@ function signalRaid(key) {
 function miniTotal(raids) {
   const { weekly, monthly } = totals(raids);
   const node = el("div", "", "mini-total");
-  if (weekly.count) node.append(el("span", "주간 " + meso(weekly.planned)));
-  if (monthly.count) node.append(el("span", "월간 " + meso(monthly.planned)));
+  if (weekly.count) node.append(el("span", "주간 " + formatMeso(weekly.planned)));
+  if (monthly.count) node.append(el("span", "월간 " + formatMeso(monthly.planned)));
   return node;
 }
 function collapsible(
@@ -748,7 +770,18 @@ function render({
     bosses: "group-grid",
   }[mode];
   board.replaceChildren();
-  if (mode === "characters") {
+  const showMap = proportional && visible.length > 0;
+  document.querySelector("main").dataset.layout = showMap ? "treemap" : "list";
+  $("showTreemap").setAttribute("aria-pressed", String(proportional));
+  treemapBoard.hidden = !showMap;
+  board.hidden = showMap;
+  if (showMap) {
+    treemap.render(raidTreemap(visible, mode, {
+      partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
+      actionMode: interaction === "settings" ? "edit" : "check",
+    }));
+    shownTreemapRaids = treemapRaids(treemap.getVisibleNodes());
+  } else if (mode === "characters") {
     const shownCharacters = [];
     for (const character of state.parties) {
       const list = visible.filter((raid) => raid.character === character);
@@ -800,7 +833,7 @@ function render({
       board.append(bossGroup(boss, list, now, shownBosses.length > 1));
     }
   }
-  if (!board.children.length) {
+  if (!showMap && !board.children.length) {
     const box = el("div", "", "empty-state");
     box.dataset.motionKey = "empty";
     if (filtering) {
@@ -854,9 +887,9 @@ function render({
     }
     board.append(box);
   }
-  if (interaction === "check" && !hideDone) markClearedScopes(raids);
+  if (!showMap && interaction === "check" && !hideDone) markClearedScopes(raids);
   refreshBoardActions(now, new Map(
-    interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
+    !showMap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
   scheduleReset(range, month);
@@ -867,16 +900,13 @@ function render({
       .querySelector('[data-focus="' + CSS.escape(focus) + '"]')
       ?.focus({ preventScroll: true });
 }
-function showEarnings(cycle, { planned, done, count, cleared }) {
-  $(cycle + "Cleared").textContent =
-    cycleName(cycle) + " 보스 진행률 " + cleared + "/" + count;
+function showEarnings(cycle, { planned, done }) {
   earningsMotion[cycle]({ planned, done });
 }
 function refreshBoardActions(now, selectable) {
   selection.refresh(selectable);
-  const shown = [...boardCards].flatMap(([key, card]) =>
-    folded.has(key) ? [] : card.raids,
-  );
+  const shown = !treemapBoard.hidden ? shownTreemapRaids :
+    [...boardCards].flatMap(([key, card]) => folded.has(key) ? [] : card.raids);
   const complete = $("completeShown");
   complete.disabled = shown.every((raid) => raid.done);
   complete.onclick = () => records.complete(shown, now);
@@ -1175,6 +1205,14 @@ function renderPrices() {
 }
 $("addCharacter").onclick = () => openCharacter();
 $("addSquad").onclick = () => openSquad();
+$("showTreemap").onclick = () => {
+  proportional = !proportional;
+  selection.reset();
+  if (proportional) treemap.resetZoom();
+  render({ animateVisibility: true });
+  if (!proportional && !reduceMotion.matches)
+    board.animate?.([{ opacity: 0.65 }, { opacity: 1 }], { duration: 190, easing: "ease-out" });
+};
 $("showPrices").onclick = () => $("pricesDialog").showModal();
 $("boardSearch").oninput = () => render({ animateVisibility: true });
 $("hideDone").onchange = () => render({ animateVisibility: true });
@@ -1182,6 +1220,7 @@ $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode) return;
   mode = next;
+  if (proportional) treemap.resetZoom();
   render({ animateVisibility: true });
 };
 function setInteraction(next) {

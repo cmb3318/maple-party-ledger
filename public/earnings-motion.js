@@ -1,23 +1,22 @@
+import { formatMeso, formatMesoNumber } from "./meso-format.js";
+
 function percentage(done, planned) {
   return planned ? Math.min(100, Math.max(0, (done / planned) * 100)) : 0;
 }
 
-export function setupEarningsMotion(card, { number, reduceMotion }) {
+export function setupEarningsMotion(card, { reduceMotion }) {
   const doneText = card.querySelector(".earnings-earned .money-number").firstChild;
   const plannedText = card.querySelector(".earnings-estimate .money-number").firstChild;
-  const percentText = card.querySelector(".earnings-percent").firstChild;
   const progress = card.querySelector("progress");
   let current;
   let target;
   let frame;
 
   function paint(values) {
-    const done = number.format(Math.round(values.done));
-    const planned = number.format(Math.round(values.planned));
-    const percent = values.percent.toFixed(2) + "%";
+    const done = formatMesoNumber(Math.round(values.done));
+    const planned = formatMesoNumber(Math.round(values.planned));
     if (doneText.data !== done) doneText.data = done;
     if (plannedText.data !== planned) plannedText.data = planned;
-    if (percentText.data !== percent) percentText.data = percent;
     if (current?.percent !== values.percent)
       card.style.setProperty("--earnings-offset", (values.percent - 100) + "%");
     current = values;
@@ -41,8 +40,7 @@ export function setupEarningsMotion(card, { number, reduceMotion }) {
     progress.max = planned || 1;
     progress.value = done;
     progress.setAttribute("aria-valuetext",
-      target.percent.toFixed(2) + "% · 획득 " + number.format(done) +
-      " 메소 / 예상 " + number.format(planned) + " 메소",
+      target.percent.toFixed(2) + "% · " + formatMeso(done) + " / " + formatMeso(planned),
     );
 
     stop();

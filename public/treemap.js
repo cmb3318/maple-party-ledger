@@ -1,0 +1,264 @@
+/** Compute a non-overlapping squarified tiling, preserving fractional area. */
+export function squarify(items, bounds) {
+  if (!(bounds.width > 0 && bounds.height > 0)) return [];
+  const ordered = items.filter(item => Number.isFinite(item.amount) && item.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  if (!ordered.length) return [];
+  const unit = bounds.width * bounds.height / ordered.reduce((sum, item) => sum + item.amount, 0);
+  const rect = {...bounds};
+  const result = [];
+  const worst = (sum, low, high, side) => Math.max(side ** 2 * high / sum ** 2, sum ** 2 / (side ** 2 * low));
+  let i = 0;
+  while (i < ordered.length) {
+    const side = Math.min(rect.width, rect.height);
+    const start = i;
+    const high = ordered[i++].amount * unit;
+    let sum = high;
+    let low = high;
+    while (i < ordered.length) {
+      const next = ordered[i].amount * unit;
+      if (worst(sum + next, next, high, side) > worst(sum, low, high, side)) break;
+      sum += next;
+      low = next;
+      i++;
+    }
+    const vertical = rect.width >= rect.height;
+    const strip = i === ordered.length ? (vertical ? rect.width : rect.height) : sum / side;
+    let offset = 0;
+    for (let j = start; j < i; j++) {
+      const length = j + 1 === i ? side - offset : ordered[j].amount * unit / strip;
+      result.push({item: ordered[j], x: rect.x + (vertical ? 0 : offset),
+        y: rect.y + (vertical ? offset : 0), width: vertical ? strip : length, height: vertical ? length : strip});
+      offset += length;
+    }
+    if (vertical) { rect.x += strip; rect.width -= strip; }
+    else { rect.y += strip; rect.height -= strip; }
+  }
+  return result;
+}
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+};
+
+export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomChange} = {}) {
+  host.classList.add("ledger-treemap");
+  const nav = el("nav", "tm-path");
+  nav.setAttribute("aria-label", "비례 영역 경로");
+  const stage = el("section", "tm-stage");
+  stage.setAttribute("aria-label", "메소 비례 영역");
+  const empty = el("p", "tm-empty", "표시할 메소가 없음");
+  const tooltip = el("div", "tm-tooltip");
+  tooltip.hidden = true;
+  tooltip.setAttribute("role", "tooltip");
+  host.replaceChildren(nav, stage, tooltip);
+  const entries = new Map();
+  const paths = new Map();
+  let nodes = [];
+  let zoom = null;
+  let frame = 0;
+  let owner = null;
+  let lastTouch = null;
+
+  const getVisibleNodes = () => zoom && paths.has(zoom) ? [paths.get(zoom).at(-1)] : nodes;
+
+  function requestLayout() {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); });
+  }
+  function setZoom(id, focus = true) {
+    if (id === zoom || (id && !paths.has(id))) return;
+    zoom = id;
+    hide();
+    layout();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      stage.animate?.([{opacity: .5}, {opacity: 1}], {duration: 170, easing: "ease-out"});
+    }
+    if (focus) nav.querySelector("[aria-current]")?.focus({preventScroll: true});
+    onZoomChange?.(getVisibleNodes());
+  }
+  function hide() { owner = null; tooltip.hidden = true; }
+  function describe(path) {
+    const node = path.at(-1);
+    return [path.map(point => point.name).join(" › "), formatMeso(node.amount), node.detail,
+      typeof node.cleared === "boolean" ? (node.cleared ? "격파 완료" : "미격파") : null].filter(Boolean).join("\n");
+  }
+  function show(x, y, entry) {
+    owner = entry;
+    tooltip.textContent = describe(entry.path);
+    tooltip.hidden = false;
+    const margin = 8;
+    tooltip.style.left = Math.max(margin, Math.min(x + 14, innerWidth - tooltip.offsetWidth - margin)) + "px";
+    tooltip.style.top = Math.max(margin, Math.min(y + 14, innerHeight - tooltip.offsetHeight - margin)) + "px";
+  }
+  function makeEntry(id) {
+    const tile = el("div", "tm-tile");
+    const label = el("button", "tm-label");
+    label.type = "button";
+    const image = el("span", "tm-image");
+    const text = el("span", "tm-text");
+    const name = el("span", "tm-name");
+    const amount = el("span", "tm-value");
+    text.append(name, amount);
+    label.append(image, text);
+    tile.append(label);
+    const entry = {tile, label, image, name, amount, path: []};
+    label.addEventListener("dblclick", () => setZoom(id));
+    label.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setZoom(id); }
+    });
+    label.addEventListener("pointerup", event => {
+      if (event.pointerType !== "touch") return;
+      if (lastTouch?.id === id && event.timeStamp - lastTouch.time < 400) {
+        lastTouch = null;
+        setZoom(id);
+      } else {
+        lastTouch = {id, time: event.timeStamp};
+        show(event.clientX, event.clientY, entry);
+      }
+    });
+    label.addEventListener("pointermove", event => {
+      if (event.pointerType !== "touch") show(event.clientX, event.clientY, entry);
+    });
+    label.addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && owner === entry) hide(); });
+    label.addEventListener("focus", () => {
+      const box = label.getBoundingClientRect();
+      show(box.left, box.bottom, entry);
+    });
+    label.addEventListener("blur", () => { if (owner === entry) hide(); });
+    return entry;
+  }
+  function updateEntry(entry, node, box, expanded, header) {
+    const {tile, label, image, name, amount} = entry;
+    entry.path = paths.get(node.id);
+    tile.dataset.kind = node.kind;
+    tile.classList.toggle("tm-group", expanded);
+    tile.classList.toggle("tm-cleared", Boolean(node.cleared));
+    const color = /^#[\da-f]{3,8}$/i.test(node.color ?? "") ? node.color : "";
+    tile.style.setProperty("--tm-color", color || "var(--accent)");
+    for (const [key, value] of Object.entries({left: box.x, top: box.y, width: box.width, height: box.height})) {
+      tile.style[key] = value + "px";
+    }
+    label.style.height = expanded ? header + "px" : "";
+    name.textContent = node.name;
+    const renderedAmount = formatMeso(node.amount);
+    amount.textContent = renderedAmount;
+    label.classList.toggle("tm-hide-text", box.width < 62 || box.height < 30 || (expanded && header < 14));
+    // Suppress values rather than showing a misleading truncated currency amount.
+    const approximateAmountWidth = Array.from(renderedAmount).reduce((pixels, digit) =>
+      pixels + (digit.charCodeAt(0) > 127 ? 11.5 : digit === " " ? 3.5 : 7.1), 0);
+    const valueSpace = box.width - (expanded && node.kind === "character" && (node.createImage || node.image) ? 42 : 8);
+    label.classList.toggle("tm-hide-value", valueSpace < approximateAmountWidth ||
+      (expanded && header < 32) || (!expanded && box.height < 54));
+    image.hidden = !(node.createImage || node.image) || box.width < 37 || (expanded ? header : box.height) < 26;
+    if (!image.hidden && entry.imageNode !== node) {
+      const custom = node.createImage?.();
+      if (custom) image.replaceChildren(custom);
+      else if (node.image) {
+        const img = el("img", "");
+        img.alt = "";
+        img.decoding = "async";
+        img.src = node.image;
+        image.replaceChildren(img);
+      }
+      entry.imageNode = node;
+    }
+    label.setAttribute("aria-label", describe(entry.path).replaceAll("\n", ", "));
+    const action = onToggleBoss && (node.actionLabel || (node.kind === "boss" && !node.children?.length));
+    if (action && !entry.check) {
+      const check = el("button", "tm-check");
+      check.type = "button";
+      check.addEventListener("click", () => onToggleBoss(entry.path.at(-1)));
+      tile.append(check);
+      entry.check = check;
+    }
+    if (entry.check) {
+      entry.check.hidden = !action || box.width < 35 || box.height < 34;
+      entry.check.textContent = node.actionMode === "edit" ? "✎" : node.cleared ? "✓" : "□";
+      entry.check.setAttribute("aria-label", node.actionLabel || node.name + (node.cleared ? " 격파 취소" : " 격파 표시"));
+      if (node.actionMode === "edit") entry.check.removeAttribute("aria-pressed");
+      else entry.check.setAttribute("aria-pressed", String(Boolean(node.cleared)));
+    }
+  }
+  function updateNav(path) {
+    const signature = JSON.stringify(path.map(node => [node.id, node.name]));
+    if (nav.dataset.route === signature) return;
+    nav.dataset.route = signature;
+    nav.replaceChildren();
+    [null, ...path].forEach((node, i) => {
+      if (i) { const separator = el("span", "tm-separator", "›"); separator.setAttribute("aria-hidden", "true"); nav.append(separator); }
+      const crumb = el("button", "tm-crumb", node?.name ?? "전체");
+      crumb.type = "button";
+      crumb.addEventListener("click", () => setZoom(node?.id ?? null));
+      if (i === path.length) crumb.setAttribute("aria-current", "location");
+      nav.append(crumb);
+    });
+    nav.append(el("span", "tm-hint", "더블클릭 또는 Enter: 확대"));
+  }
+  function layout() {
+    const width = stage.clientWidth;
+    const height = stage.clientHeight;
+    if (!width || !height) { hide(); return; }
+    updateNav(paths.get(zoom) ?? []);
+    const used = new Set();
+    const categoryGap = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * .55;
+    let first;
+    const draw = (items, bounds, parent) => {
+      for (const {item, ...rect} of squarify(items, bounds)) {
+        const gap = Math.min(item.children?.length ? categoryGap : 2, rect.width / 3, rect.height / 3);
+        const box = {x: rect.x + gap / 2, y: rect.y + gap / 2, width: rect.width - gap, height: rect.height - gap};
+        const children = item.children ?? [];
+        const expanded = children.some(child => child.amount > 0) && box.width >= 11 && box.height >= 11;
+        const header = !expanded ? 0 : box.width < 62 || box.height < 30 ? Math.min(9, box.height / 3) :
+          Math.min(item.kind === "character" ? 38 : 33, Math.floor(box.height * .32));
+        const entry = entries.get(item.id) ?? makeEntry(item.id);
+        used.add(item.id);
+        entries.set(item.id, entry);
+        updateEntry(entry, item, box, expanded, header);
+        if (entry.tile.parentElement !== parent) parent.append(entry.tile);
+        first ??= entry.label;
+        if (expanded) draw(children, {x: 1, y: header + 1, width: box.width - 2,
+          height: box.height - header - 2}, entry.tile);
+      }
+    };
+    draw(getVisibleNodes(), {x: 0, y: 0, width, height}, stage);
+    for (const [id, entry] of entries) {
+      if (used.has(id)) continue;
+      if (entry.tile.contains(document.activeElement)) first?.focus({preventScroll: true});
+      if (owner === entry) hide();
+      entry.tile.remove();
+      entries.delete(id);
+    }
+    if (used.size) empty.remove();
+    else if (!empty.parentElement) stage.append(empty);
+  }
+  function index(nodes, prefix = []) {
+    for (const node of nodes) {
+      const path = [...prefix, node];
+      paths.set(node.id, path);
+      if (node.children) index(node.children, path);
+    }
+  }
+  host.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (zoom) { event.stopPropagation(); setZoom(paths.get(zoom)?.at(-2)?.id ?? null); }
+    else hide();
+  });
+  host.addEventListener("focusout", event => { if (!host.contains(event.relatedTarget)) hide(); });
+  document.addEventListener("pointerdown", event => { if (owner && !host.contains(event.target)) hide(); });
+  if (typeof ResizeObserver === "function") new ResizeObserver(requestLayout).observe(stage);
+  else addEventListener("resize", requestLayout);
+  return {
+    render(nextNodes) {
+      nodes = nextNodes ?? [];
+      paths.clear();
+      index(nodes);
+      if (zoom && !paths.has(zoom)) zoom = null;
+      requestLayout();
+    },
+    getVisibleNodes,
+    resetZoom() { setZoom(null, false); }
+  };
+}

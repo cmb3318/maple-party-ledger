@@ -11,6 +11,7 @@
     <title>메이플가계부 · 보스 파티와 결정석</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/history.css" />
+    <link rel="stylesheet" href="/treemap.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -39,12 +40,11 @@
       <section class="earnings" aria-label="결정석 수입">
         <div class="earnings-period weekly">
           <h2>주간</h2>
-          <span class="earnings-percent" id="weeklyPercent" aria-hidden="true">0.00%</span>
           <div class="earnings-money">
-            <div class="earnings-earned"><span>획득</span><strong id="weeklyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
-            <div class="earnings-estimate"><span>예상</span><strong id="weeklyTotal"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
+            <div class="earnings-earned"><strong id="weeklyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
+            <span class="earnings-divider">/</span>
+            <div class="earnings-estimate"><strong id="weeklyTotal"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
           </div>
-          <small id="weeklyCleared"></small>
           <progress
             id="weeklyProgress"
             aria-label="주간 결정석 메소 달성률"
@@ -54,12 +54,11 @@
         </div>
         <div class="earnings-period monthly">
           <h2>월간</h2>
-          <span class="earnings-percent" id="monthlyPercent" aria-hidden="true">0.00%</span>
           <div class="earnings-money">
-            <div class="earnings-earned"><span>획득</span><strong id="monthlyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
-            <div class="earnings-estimate"><span>예상</span><strong id="monthlyTotal"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
+            <div class="earnings-earned"><strong id="monthlyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
+            <span class="earnings-divider">/</span>
+            <div class="earnings-estimate"><strong id="monthlyTotal"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
           </div>
-          <small id="monthlyCleared"></small>
           <progress
             id="monthlyProgress"
             aria-label="월간 결정석 메소 달성률"
@@ -80,7 +79,9 @@
         <div class="tools">
           <button id="openBulk" class="primary" data-settings-only hidden>
             보스 일괄 편집</button
-          ><button id="showPrices">결정석 가격표</button>
+          >
+          <button id="showTreemap" type="button" aria-pressed="false" aria-controls="treemapBoard">비례 영역</button>
+          <button id="showPrices">결정석 가격표</button>
           <button id="openSync" type="button" aria-haspopup="dialog">API 키 연동</button>
         </div>
       </div>
@@ -129,6 +130,7 @@
       </section>
       <p id="boardStatus" class="muted" role="status"></p>
       <div id="board"></div>
+      <div id="treemapBoard" hidden></div>
       <p class="notice" id="warning" role="alert" hidden></p>
       <footer>
         <span>메이플가계부 · Data based on NEXON Open API</span>
