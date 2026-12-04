@@ -1,10 +1,6 @@
 .ledger-treemap {
   margin-block: .45rem;
   min-width: 0;
-  animation: tm-appear 190ms ease both;
-}
-@keyframes tm-appear {
-  from { opacity: 0; }
 }
 .tm-path {
   display: flex;
@@ -60,7 +56,7 @@
   touch-action: manipulation;
 }
 .tm-label:hover, .tm-label:focus-visible { background: color-mix(in srgb, var(--accent) 13%, transparent); }
-.tm-label:focus-visible, .tm-check:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+.tm-label:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
 .tm-label:active { transform: none; }
 .tm-group > .tm-label { bottom: auto; }
 .tm-group[data-kind="character"] > .tm-label {
@@ -87,7 +83,9 @@
   position: absolute;
   top: 2px;
   right: 2px;
-  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
   width: 1.25rem;
   height: 1.25rem;
   padding: 0;
@@ -96,7 +94,7 @@
   color: var(--muted);
   touch-action: manipulation;
 }
-.tm-check[aria-pressed="true"] { color: var(--mint); }
+.tm-label[aria-pressed="true"] > .tm-check { color: var(--mint); }
 .tm-tooltip {
   position: fixed;
   pointer-events: none;
@@ -120,4 +118,17 @@
 @media (prefers-reduced-motion: reduce) {
   .ledger-treemap { animation: none; }
   .tm-tile, .tm-label { transition: none; }
+}
+
+.tm-cycle + .tm-cycle { margin-top: 1rem; }
+.tm-period {
+  margin: 0 0 .35rem;
+  padding: .3rem .48rem;
+  color: var(--accent);
+  background: var(--panel-2);
+  font-size: .82rem;
+}
+.tm-cycle[data-monthly-section] .tm-stage { height: clamp(16rem, 38vh, 34rem); min-height: 16rem; }
+@media (max-width: 600px) {
+  .tm-cycle[data-monthly-section] .tm-stage { height: clamp(16rem, 46svh, 30rem); }
 }

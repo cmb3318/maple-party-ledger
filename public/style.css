@@ -430,6 +430,15 @@ dialog,
 .group-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
 }
+.cycle-separated-board,
+.monthly-board-section {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.monthly-board-section {
+  margin-block-start: 0.4rem;
+}
 #board {
   align-content: start;
   overflow-anchor: none;
@@ -2206,4 +2215,22 @@ main[data-layout="treemap"] .drag-hint {
 }
 .earnings .money-number {
   word-break: keep-all;
+}
+
+/* View switching is staged by layout-motion.js, not a whole-board fade. */
+.ledger-treemap.layout-motion-active { animation: none; }
+.layout-motion-active .tm-tile, .layout-motion-overlay .tm-tile { transition: none; }
+.layout-motion-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+.layout-motion-shell {
+  position: absolute;
+  overflow: hidden;
+  border-radius: .35rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--surface);
 }

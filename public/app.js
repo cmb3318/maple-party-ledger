@@ -2,6 +2,7 @@ import { createTreemap } from "./treemap.js";
 import { raidTreemap } from "./treemap-data.js";
 import { setupBulk } from "./bulk.js";
 import { setupBoardMotion } from "./board-motion.js";
+import { setupLayoutMotion } from "./layout-motion.js";
 import { setupRaidSelection } from "./raid-selection.js";
 import { setupCardOrder } from "./card-order.js";
 import { bossIcon, portrait } from "./raid-images.js";
@@ -109,6 +110,7 @@ const cardOrder = setupCardOrder(board, (id, targetId) =>
   changeCardOrder(mode, id, targetId),
 );
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const layoutMotion = setupLayoutMotion(board, treemapBoard, reduceMotion);
 const boardMotion = setupBoardMotion(board);
 let selectionTime;
 const selection = setupRaidSelection(board, $("raidSelection"), (raids) =>
@@ -470,6 +472,7 @@ function collapsible(
   }
   if (actions?.childElementCount) header.append(actions);
   card.dataset.cardKey = key;
+  card.dataset.mapMotionName = name;
   card.dataset.motionKey = "card-" + key;
   card.append(header, body);
 
@@ -509,9 +512,9 @@ function collapsible(
   setOpen(!folded.has(key));
   return body;
 }
-function characterCard(character, raids, now, sortable) {
+function characterCard(character, raids, now, sortable, suffix = "") {
   const card = el("article", "", "card character");
-  const key = "character-" + character.name;
+  const key = "character-" + character.name + suffix;
   const meta = character.profile;
   const subtitle = meta
     ? [meta.world, meta.job, meta.level && "Lv. " + meta.level]
@@ -589,14 +592,14 @@ function bossGroup(boss, raids, now, sortable) {
 function squadCardKey(squad, label) {
   return !squad && label === "솔로" ? soloKey : "squad-" + (squad?.id || label);
 }
-function squadGroup(squad, label, raids, now, sortable = false) {
+function squadGroup(squad, label, raids, now, sortable = false, suffix = "") {
   const solo = !squad && label === "솔로";
   const group = el(
     solo ? "section" : "article",
     "",
     solo ? "card solo-card" : "card group",
   );
-  const key = squadCardKey(squad, label);
+  const key = squadCardKey(squad, label) + suffix;
   paintParty(group, squad);
   const bossesInSquad = bosses.filter((boss) =>
     raids.some((raid) => raid.boss === boss),
@@ -655,17 +658,18 @@ function squadGroup(squad, label, raids, now, sortable = false) {
   body.append(roster);
   return group;
 }
-function markClearedScopes(raids) {
+function markClearedScopes(raids, separateMonthly) {
   const complete = new Map();
   function count(key, done) {
     complete.set(key, (complete.get(key) ?? true) && done);
   }
   for (const raid of raids) {
     const { boss, character, squad, done } = raid;
-    if (mode === "characters") count("character-" + character.name, done);
+    const suffix = separateMonthly && boss.cycle === "monthly" ? "-cycle-monthly" : "";
+    if (mode === "characters") count("character-" + character.name + suffix, done);
     else if (mode === "bosses") count("boss-" + boss.id, done);
     else {
-      const key = squadCardKey(squad, partyName(raid));
+      const key = squadCardKey(squad, partyName(raid)) + suffix;
       count(key, done);
       count("member-" + key + "-" + character.name, done);
     }
@@ -677,11 +681,74 @@ function markClearedScopes(raids) {
       node.classList.add("scope-cleared");
   }
 }
+const boardClasses = {
+  characters: "character-grid",
+  squads: "squad-board",
+  bosses: "group-grid",
+};
+function appendListCards(target, visible, now, {
+  terms, hideDone, filtering, showEmptyGroups = true, suffix = "",
+}) {
+  if (mode === "characters") {
+    const shownCharacters = [];
+    for (const character of state.parties) {
+      const list = visible.filter((raid) => raid.character === character);
+      const matchingName =
+        !selectedParties.size &&
+        !hideDone &&
+        terms.length &&
+        terms.every((term) => character.name.toLowerCase().includes(term));
+      if (list.length || (showEmptyGroups && (!filtering || matchingName)))
+        shownCharacters.push({ character, list });
+    }
+    for (const { character, list } of shownCharacters) {
+      target.append(
+        characterCard(character, list, now, shownCharacters.length > 1, suffix),
+      );
+    }
+  } else if (mode === "squads") {
+    const parties = el("div", "", "group-grid");
+    const shownSquads = state.squads
+      .map((squad) => ({
+        squad,
+        list: visible.filter((raid) => raid.squad === squad),
+      }))
+      .filter(
+        ({ squad, list }) =>
+          list.length ||
+          (showEmptyGroups && (!filtering ||
+          (!hideDone && !terms.length && selectedParties.has(squad.id)))),
+      );
+    for (const { squad, list } of shownSquads) {
+      parties.append(
+        squadGroup(squad, squad.name, list, now, shownSquads.length > 1, suffix),
+      );
+    }
+    const unassigned = visible.filter((raid) => !raid.squad && raid.size > 1);
+    if (unassigned.length)
+      parties.append(squadGroup(null, "파티 미지정", unassigned, now, false, suffix));
+    if (parties.childElementCount) target.append(parties);
+    const solo = visible.filter((raid) => !raid.squad && raid.size === 1);
+    if (solo.length) target.append(squadGroup(null, "솔로", solo, now, false, suffix));
+  } else {
+    const shownBosses = bossViewOrder(state)
+      .map((boss) => ({
+        boss,
+        list: visible.filter((raid) => raid.boss === boss),
+      }))
+      .filter(({ list }) => list.length);
+    for (const { boss, list } of shownBosses) {
+      target.append(bossGroup(boss, list, now, shownBosses.length > 1));
+    }
+  }
+}
 function render({
   animateVisibility = false,
   justCleared = false,
   morphControls = false,
+  layoutTransition = false,
 } = {}) {
+  layoutMotion.finish();
   cardOrder.reset();
   selection.interrupt();
   const previous = boardMotion.capture(
@@ -764,11 +831,8 @@ function render({
   });
   $("boardCount").textContent =
     (filtering ? visible.length + " / " : "") + raids.length + "개 배정";
-  board.className = {
-    characters: "character-grid",
-    squads: "squad-board",
-    bosses: "group-grid",
-  }[mode];
+  const separateMonthly = $("separateMonthly").checked;
+  board.className = separateMonthly ? "cycle-separated-board" : boardClasses[mode];
   board.replaceChildren();
   const showMap = proportional && visible.length > 0;
   document.querySelector("main").dataset.layout = showMap ? "treemap" : "list";
@@ -778,60 +842,34 @@ function render({
   if (showMap) {
     treemap.render(raidTreemap(visible, mode, {
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
-      actionMode: interaction === "settings" ? "edit" : "check",
-    }));
+      actionMode: interaction === "settings" ? "edit" : "check", separateMonthly,
+    }), { sync: layoutTransition });
     shownTreemapRaids = treemapRaids(treemap.getVisibleNodes());
-  } else if (mode === "characters") {
-    const shownCharacters = [];
-    for (const character of state.parties) {
-      const list = visible.filter((raid) => raid.character === character);
-      const matchingName =
-        !selectedParties.size &&
-        !hideDone &&
-        terms.length &&
-        terms.every((term) => character.name.toLowerCase().includes(term));
-      if (list.length || !filtering || matchingName)
-        shownCharacters.push({ character, list });
+  } else if (separateMonthly) {
+    const weeklyRaids = visible.filter((raid) => raid.boss.cycle !== "monthly");
+    const monthlyRaids = visible.filter((raid) => raid.boss.cycle === "monthly");
+    const weeklyBoard = el("div", "", boardClasses[mode]);
+    weeklyBoard.dataset.listCycle = "weekly";
+    appendListCards(weeklyBoard, weeklyRaids, now, {
+      terms, hideDone, filtering,
+    });
+    if (weeklyBoard.childElementCount) board.append(weeklyBoard);
+    if (monthlyRaids.length) {
+      const section = el("section", "", "monthly-board-section");
+      section.dataset.motionKey = "monthly-board-section";
+      section.setAttribute("aria-labelledby", "monthlyBoardHeading");
+      const heading = el("h2", "월간 보스", "section-title");
+      heading.id = "monthlyBoardHeading";
+      const monthlyBoard = el("div", "", boardClasses[mode]);
+      monthlyBoard.dataset.listCycle = "monthly";
+      appendListCards(monthlyBoard, monthlyRaids, now, {
+        terms, hideDone, filtering, showEmptyGroups: false, suffix: "-cycle-monthly",
+      });
+      section.append(heading, monthlyBoard);
+      board.append(section);
     }
-    for (const { character, list } of shownCharacters) {
-      board.append(
-        characterCard(character, list, now, shownCharacters.length > 1),
-      );
-    }
-  } else if (mode === "squads") {
-    const parties = el("div", "", "group-grid");
-    const shownSquads = state.squads
-      .map((squad) => ({
-        squad,
-        list: visible.filter((raid) => raid.squad === squad),
-      }))
-      .filter(
-        ({ squad, list }) =>
-          list.length ||
-          !filtering ||
-          (!hideDone && !terms.length && selectedParties.has(squad.id)),
-      );
-    for (const { squad, list } of shownSquads) {
-      parties.append(
-        squadGroup(squad, squad.name, list, now, shownSquads.length > 1),
-      );
-    }
-    const unassigned = visible.filter((raid) => !raid.squad && raid.size > 1);
-    if (unassigned.length)
-      parties.append(squadGroup(null, "파티 미지정", unassigned, now));
-    if (parties.childElementCount) board.append(parties);
-    const solo = visible.filter((raid) => !raid.squad && raid.size === 1);
-    if (solo.length) board.append(squadGroup(null, "솔로", solo, now));
   } else {
-    const shownBosses = bossViewOrder(state)
-      .map((boss) => ({
-        boss,
-        list: visible.filter((raid) => raid.boss === boss),
-      }))
-      .filter(({ list }) => list.length);
-    for (const { boss, list } of shownBosses) {
-      board.append(bossGroup(boss, list, now, shownBosses.length > 1));
-    }
+    appendListCards(board, visible, now, { terms, hideDone, filtering });
   }
   if (!showMap && !board.children.length) {
     const box = el("div", "", "empty-state");
@@ -887,7 +925,7 @@ function render({
     }
     board.append(box);
   }
-  if (!showMap && interaction === "check" && !hideDone) markClearedScopes(raids);
+  if (!showMap && interaction === "check" && !hideDone) markClearedScopes(raids, separateMonthly);
   refreshBoardActions(now, new Map(
     !showMap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
   ));
@@ -1206,16 +1244,21 @@ function renderPrices() {
 $("addCharacter").onclick = () => openCharacter();
 $("addSquad").onclick = () => openSquad();
 $("showTreemap").onclick = () => {
+  const outgoing = proportional ? layoutMotion.captureExit() : null;
   proportional = !proportional;
   selection.reset();
   if (proportional) treemap.resetZoom();
-  render({ animateVisibility: true });
-  if (!proportional && !reduceMotion.matches)
-    board.animate?.([{ opacity: 0.65 }, { opacity: 1 }], { duration: 190, easing: "ease-out" });
+  render({ layoutTransition: true });
+  if (proportional) layoutMotion.enter();
+  else layoutMotion.exit(outgoing);
 };
 $("showPrices").onclick = () => $("pricesDialog").showModal();
 $("boardSearch").oninput = () => render({ animateVisibility: true });
 $("hideDone").onchange = () => render({ animateVisibility: true });
+$("separateMonthly").onchange = () => {
+  if (proportional) treemap.resetZoom();
+  render({ animateVisibility: true });
+};
 $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode) return;

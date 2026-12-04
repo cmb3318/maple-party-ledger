@@ -47,3 +47,20 @@ test("every tab preserves one visible leaf per filtered assignment and supports 
     assert.deepEqual(flat.map((item) => item.raidKey).sort(), fixture.slice(0, 2).map(options.raidKey).sort());
   }
 });
+test("monthly separation orders independent periods and retains unique node IDs across modes", () => {
+  for (const mode of ["characters", "squads", "bosses"]) {
+    const all = raidTreemap([...fixture].reverse(), mode, { ...options, separateMonthly: true });
+    assert.deepEqual(all.map((item) => item.cycle), ["weekly", "monthly"]);
+    assert.deepEqual(all.map((item) => item.amount), [573_000_000, 100_000_001]);
+    assert.ok(all.every((item) => item.kind === "cycle"));
+    for (const node of all) {
+      const entries = leaves(node.children);
+      assert.ok(entries.every((item) => item.raid.boss.cycle === node.cycle));
+      assert.ok(entries.every((item) => item.id.startsWith(node.id.slice(0, -1))));
+    }
+    const ids = leaves(all).map((item) => item.id);
+    assert.equal(ids.length, new Set(ids).size);
+  }
+  const [monthly] = raidTreemap([fixture[1]], "characters", { ...options, separateMonthly: true });
+  assert.equal(monthly.name, "월간");
+});

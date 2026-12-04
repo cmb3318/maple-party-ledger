@@ -1,5 +1,7 @@
 export function setupCardOrder(board, move) {
   const cards = () => [...board.querySelectorAll("[data-order-id]")];
+  const siblingsOf = (card) =>
+    [...card.parentElement.children].filter((sibling) => sibling.hasAttribute("data-order-id"));
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const motions = new WeakMap();
   let drag;
@@ -177,7 +179,7 @@ export function setupCardOrder(board, move) {
     if (!handle || event.button !== 0 || !event.isPrimary) return;
     finish();
     const card = handle.closest("[data-order-id]");
-    const group = cards();
+    const group = siblingsOf(card);
     const origin = group.indexOf(card);
     event.preventDefault();
     handle.focus({ preventScroll: true });
@@ -229,7 +231,7 @@ export function setupCardOrder(board, move) {
     if (!direction) return;
     event.preventDefault();
     const card = handle.closest("[data-order-id]");
-    const group = cards();
+    const group = siblingsOf(card);
     const target = group[group.indexOf(card) + direction];
     if (target) save(card, target, measure(group));
   });

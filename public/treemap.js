@@ -48,13 +48,12 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
   host.classList.add("ledger-treemap");
   const nav = el("nav", "tm-path");
   nav.setAttribute("aria-label", "비례 영역 경로");
-  const stage = el("section", "tm-stage");
-  stage.setAttribute("aria-label", "메소 비례 영역");
-  const empty = el("p", "tm-empty", "표시할 메소가 없음");
+  const surface = el("div", "tm-maps");
+  const scopes = new Map();
   const tooltip = el("div", "tm-tooltip");
   tooltip.hidden = true;
   tooltip.setAttribute("role", "tooltip");
-  host.replaceChildren(nav, stage, tooltip);
+  host.replaceChildren(nav, surface, tooltip);
   const entries = new Map();
   const paths = new Map();
   let nodes = [];
@@ -74,7 +73,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     hide();
     layout();
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      stage.animate?.([{opacity: .5}, {opacity: 1}], {duration: 170, easing: "ease-out"});
+      surface.animate?.([{opacity: .5}, {opacity: 1}], {duration: 170, easing: "ease-out"});
     }
     if (focus) nav.querySelector("[aria-current]")?.focus({preventScroll: true});
     onZoomChange?.(getVisibleNodes());
@@ -105,12 +104,24 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     label.append(image, text);
     tile.append(label);
     const entry = {tile, label, image, name, amount, path: []};
-    label.addEventListener("dblclick", () => setZoom(id));
+    label.addEventListener("click", event => {
+      const node = entry.path.at(-1);
+      if (entry.action) {
+        // A mouse double-click dispatches two clicks before dblclick. A boss
+        // tile has one action, not two toggles followed by a zoom.
+        if (event.detail <= 1) onToggleBoss(node);
+      } else if (event.detail === 0) {
+        setZoom(id);
+      }
+    });
+    label.addEventListener("dblclick", () => {
+      if (!entry.action) setZoom(id);
+    });
     label.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setZoom(id); }
+      if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
     });
     label.addEventListener("pointerup", event => {
-      if (event.pointerType !== "touch") return;
+      if (event.pointerType !== "touch" || entry.action) return;
       if (lastTouch?.id === id && event.timeStamp - lastTouch.time < 400) {
         lastTouch = null;
         setZoom(id);
@@ -165,21 +176,23 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       }
       entry.imageNode = node;
     }
-    label.setAttribute("aria-label", describe(entry.path).replaceAll("\n", ", "));
-    const action = onToggleBoss && (node.actionLabel || (node.kind === "boss" && !node.children?.length));
-    if (action && !entry.check) {
-      const check = el("button", "tm-check");
-      check.type = "button";
-      check.addEventListener("click", () => onToggleBoss(entry.path.at(-1)));
-      tile.append(check);
+    entry.action = Boolean(onToggleBoss && !node.children?.length && node.actionLabel);
+    const detail = describe(entry.path).replaceAll("\n", ", ");
+    label.setAttribute("aria-label", entry.action ? detail + ", " + node.actionLabel : detail);
+    tile.classList.toggle("tm-action", entry.action);
+    if (entry.action && node.actionMode === "edit") label.setAttribute("aria-haspopup", "dialog");
+    else label.removeAttribute("aria-haspopup");
+    if (entry.action && node.actionMode !== "edit") label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
+    else label.removeAttribute("aria-pressed");
+    if (entry.action && !entry.check) {
+      const check = el("span", "tm-check");
+      check.setAttribute("aria-hidden", "true");
+      label.append(check);
       entry.check = check;
     }
     if (entry.check) {
-      entry.check.hidden = !action || box.width < 35 || box.height < 34;
+      entry.check.hidden = !entry.action || box.width < 35 || box.height < 34;
       entry.check.textContent = node.actionMode === "edit" ? "✎" : node.cleared ? "✓" : "□";
-      entry.check.setAttribute("aria-label", node.actionLabel || node.name + (node.cleared ? " 격파 취소" : " 격파 표시"));
-      if (node.actionMode === "edit") entry.check.removeAttribute("aria-pressed");
-      else entry.check.setAttribute("aria-pressed", String(Boolean(node.cleared)));
     }
   }
   function updateNav(path) {
@@ -195,14 +208,51 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       if (i === path.length) crumb.setAttribute("aria-current", "location");
       nav.append(crumb);
     });
-    nav.append(el("span", "tm-hint", "더블클릭 또는 Enter: 확대"));
+    nav.append(el("span", "tm-hint", "보스 클릭: 선택 · 그룹 더블클릭: 확대"));
   }
+  const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(requestLayout) : null;
+  if (resizeObserver) resizeObserver.observe(surface);
+  else addEventListener("resize", requestLayout);
+
+  function scopeFor(cycle) {
+    const key = cycle?.id ?? null;
+    let scope = scopes.get(key);
+    if (!scope) {
+      const pane = el("section", "tm-pane");
+      const title = el("h2", "tm-period");
+      const stage = el("div", "tm-stage");
+      stage.setAttribute("role", "group");
+      const empty = el("p", "tm-empty", "표시할 메소가 없음");
+      pane.append(title, stage);
+      scope = {pane, title, stage, empty};
+      scopes.set(key, scope);
+      resizeObserver?.observe(stage);
+    }
+    scope.title.hidden = !cycle;
+    if (cycle) scope.title.textContent = cycle.name;
+    scope.stage.setAttribute("aria-label", cycle ? cycle.name + " 메소 비례 영역" : "메소 비례 영역");
+    scope.pane.classList.toggle("tm-cycle", Boolean(cycle));
+    scope.pane.toggleAttribute("data-monthly-section", cycle?.cycle === "monthly" || cycle?.name === "월간");
+    return scope;
+  }
+
+  function mapScopes(path) {
+    const visible = getVisibleNodes();
+    if (visible.length && visible.every(node => node.kind === "cycle")) {
+      return [...visible].sort((a, b) => Number(a.cycle === "monthly" || a.name === "월간") -
+        Number(b.cycle === "monthly" || b.name === "월간"))
+        .map(cycle => ({cycle, nodes: cycle.children ?? []}));
+    }
+    const rootCycle = path[0]?.kind === "cycle" ? path[0] : null;
+    return [{cycle: rootCycle, nodes: visible}];
+  }
+
   function layout() {
-    const width = stage.clientWidth;
-    const height = stage.clientHeight;
-    if (!width || !height) { hide(); return; }
-    updateNav(paths.get(zoom) ?? []);
+    if (!surface.clientWidth) { hide(); return; }
+    const path = paths.get(zoom) ?? [];
+    updateNav(path);
     const used = new Set();
+    const mounted = new Set();
     const categoryGap = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * .55;
     let first;
     const draw = (items, bounds, parent) => {
@@ -214,6 +264,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
         const header = !expanded ? 0 : box.width < 62 || box.height < 30 ? Math.min(9, box.height / 3) :
           Math.min(item.kind === "character" ? 38 : 33, Math.floor(box.height * .32));
         const entry = entries.get(item.id) ?? makeEntry(item.id);
+        entry.tile.dataset.tmId = item.id;
         used.add(item.id);
         entries.set(item.id, entry);
         updateEntry(entry, item, box, expanded, header);
@@ -223,7 +274,28 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
           height: box.height - header - 2}, entry.tile);
       }
     };
-    draw(getVisibleNodes(), {x: 0, y: 0, width, height}, stage);
+    const activeScopes = mapScopes(path).map(({cycle, nodes}) => {
+      const scope = scopeFor(cycle);
+      mounted.add(scope.pane);
+      return {scope, nodes};
+    });
+    activeScopes.forEach(({scope}, i) => {
+      const previous = surface.children[i];
+      if (previous !== scope.pane) surface.insertBefore(scope.pane, previous ?? null);
+    });
+    for (const [key, scope] of scopes) {
+      if (mounted.has(scope.pane)) continue;
+      resizeObserver?.unobserve(scope.stage);
+      scope.pane.remove();
+      scopes.delete(key);
+    }
+    for (const {scope, nodes} of activeScopes) {
+      const {stage, empty} = scope;
+      const before = used.size;
+      draw(nodes, {x: 0, y: 0, width: stage.clientWidth, height: stage.clientHeight}, stage);
+      if (used.size > before) empty.remove();
+      else if (!empty.parentElement) stage.append(empty);
+    }
     for (const [id, entry] of entries) {
       if (used.has(id)) continue;
       if (entry.tile.contains(document.activeElement)) first?.focus({preventScroll: true});
@@ -231,8 +303,6 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       entry.tile.remove();
       entries.delete(id);
     }
-    if (used.size) empty.remove();
-    else if (!empty.parentElement) stage.append(empty);
   }
   function index(nodes, prefix = []) {
     for (const node of nodes) {
@@ -248,15 +318,19 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
   });
   host.addEventListener("focusout", event => { if (!host.contains(event.relatedTarget)) hide(); });
   document.addEventListener("pointerdown", event => { if (owner && !host.contains(event.target)) hide(); });
-  if (typeof ResizeObserver === "function") new ResizeObserver(requestLayout).observe(stage);
-  else addEventListener("resize", requestLayout);
   return {
-    render(nextNodes) {
+    render(nextNodes, {sync = false} = {}) {
       nodes = nextNodes ?? [];
       paths.clear();
       index(nodes);
       if (zoom && !paths.has(zoom)) zoom = null;
-      requestLayout();
+      if (sync) {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        layout();
+      } else {
+        requestLayout();
+      }
     },
     getVisibleNodes,
     resetZoom() { setZoom(null, false); }
