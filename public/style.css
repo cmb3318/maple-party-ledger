@@ -151,6 +151,12 @@ h3 {
   color: var(--muted);
   font-size: 0.81rem;
 }
+.section-guide,
+.empty-state > p,
+.notice {
+  font-family: var(--font-title);
+  font-size: 0.9rem;
+}
 .danger {
   color: #ffacaa;
 }
@@ -283,6 +289,7 @@ dialog,
 }
 .earnings .money-number {
   color: inherit;
+  font-family: var(--font-title);
   font-size: inherit;
 }
 .earnings .earnings-earned strong {
@@ -413,7 +420,6 @@ dialog,
   background: #2f2628;
   padding: 0.48rem 0.7rem;
   margin-top: 0.5rem;
-  font-size: 0.8rem;
 }
 #boardStatus:not(:empty) {
   margin: 0 0 0.45rem;
@@ -1362,6 +1368,7 @@ tbody tr:nth-child(even) {
 }
 #bulkCopy > summary {
   color: var(--ink);
+  font-family: var(--font-title);
 }
 .copy-body {
   display: grid;

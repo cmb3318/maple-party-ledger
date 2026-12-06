@@ -108,7 +108,14 @@
   font-size: .78rem;
   line-height: 1.4;
 }
-.tm-empty { display: grid; place-items: center; height: 100%; margin: 0; color: var(--muted); }
+.tm-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-title);
+}
 @media (max-width: 600px) {
   .tm-hint { font-size: .65rem; }
   .tm-stage { height: clamp(30rem, 72svh, 53rem); }

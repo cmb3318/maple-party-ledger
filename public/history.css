@@ -328,6 +328,7 @@
 .history-change-panel summary {
   color: #f5d3a2;
   background: #392d38;
+  font-family: var(--font-title);
 }
 .history-change-panel[open] ul {
   margin-top: 0.18rem;
