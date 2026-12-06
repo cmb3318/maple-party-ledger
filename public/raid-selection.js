@@ -9,6 +9,7 @@ export function setupRaidSelection(board, dock, complete) {
   let available = new Map();
   let rows = [];
   let selected = new Set();
+  let selecting = false;
   let committing = false;
   let suppressClick = false;
 
@@ -28,9 +29,9 @@ export function setupRaidSelection(board, dock, complete) {
     const hidden = [...selected].filter((key) => !visible.has(key)).length;
     bounds.textContent = selected.size + "개 선택" +
       (hidden ? " · 숨겨진 보스 " + hidden + "개" : "");
-    action.textContent = remaining ? remaining + "개 격파" : "모두 격파됨";
+    action.textContent = selected.size && !remaining ? "모두 격파됨" : remaining + "개 격파";
     action.disabled = committing || !remaining;
-    dock.hidden = selected.size === 0;
+    dock.hidden = !selecting;
   }
   function refresh(raids = available) {
     available = raids;
@@ -50,6 +51,7 @@ export function setupRaidSelection(board, dock, complete) {
   }
   function reset() {
     release();
+    selecting = false;
     selected.clear();
     paint();
     syncDock();
@@ -138,11 +140,12 @@ export function setupRaidSelection(board, dock, complete) {
         return;
       }
       const row = event.target.closest(".check-row");
-      if (!selected.size || !row || !available.has(row.dataset.raid)) return;
+      if (!selecting || !row || !available.has(row.dataset.raid)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!committing) {
-        selected.add(row.dataset.raid);
+        const key = row.dataset.raid;
+        if (!selected.delete(key)) selected.add(key);
         paint();
         syncDock();
       }
@@ -177,6 +180,7 @@ export function setupRaidSelection(board, dock, complete) {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
       updateRange();
+      if (selected.size) selecting = true;
       syncDock();
     }
     release();
@@ -186,7 +190,7 @@ export function setupRaidSelection(board, dock, complete) {
   });
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !event.defaultPrevented &&
-        !document.querySelector("dialog[open]") && (gesture || selected.size))
+        !document.querySelector("dialog[open]") && (gesture || selecting))
       cancelSelection();
   });
   window.addEventListener("blur", interrupt);
@@ -199,6 +203,7 @@ export function setupRaidSelection(board, dock, complete) {
     try {
       if (await complete(batch.map((key) => available.get(key)))) {
         for (const key of batch) selected.delete(key);
+        selecting = false;
         paint();
       }
     } finally {
