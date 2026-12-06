@@ -1,7 +1,9 @@
-import { createTileBoard } from "./treemap.js";
+import { createTreemap } from "./treemap.js";
+import { createTileBoard } from "./tile-board.js";
 import { raidTreemap } from "./treemap-data.js";
 import { setupBulk } from "./bulk.js";
 import { setupBoardMotion } from "./board-motion.js";
+import { setupLayoutMotion } from "./layout-motion.js";
 import { setupRaidSelection } from "./raid-selection.js";
 import { setupCardOrder } from "./card-order.js";
 import { bossIcon, portrait } from "./raid-images.js";
@@ -61,7 +63,7 @@ function load() {
 let state = load();
 let mode = "characters";
 let layout = "list";
-let shownTileRaids = [];
+let shownVisualRaids = [];
 let interaction = "check";
 let busy = false;
 const soloKey = "solo";
@@ -69,22 +71,37 @@ const folded = new Set([soloKey]);
 const boardCards = new Map();
 const board = $("board");
 const tileBoard = $("tileBoard");
+const treemapBoard = $("treemapBoard");
+const treemap = createTreemap(treemapBoard, {
+  formatMeso,
+  onToggleBoss: toggleVisualRaid,
+  onZoomChange: refreshVisualScope,
+});
 const tiles = createTileBoard(tileBoard, {
   formatMeso,
-  onToggleBoss(node) {
-    if (!node.raid) return;
-    const raid = node.raid;
-    if (interaction === "settings") openRaid(raid);
-    else records.toggle(raid, !raid.done, period(raid.boss.cycle, selectionTime).key);
-  },
-  onZoomChange(nodes) {
-    selection.interrupt();
-    shownTileRaids = tileRaids(nodes);
-    refreshBoardActions(selectionTime);
+  onToggleBoss: toggleVisualRaid,
+  beforeZoom: () => boardMotion.capture(!reduceMotion.matches),
+  onZoomChange(nodes, before) {
+    refreshVisualScope(nodes);
+    boardMotion.play(before);
   },
 });
-function tileRaids(nodes) {
-  return nodes.flatMap((node) => node.raid ? [node.raid] : tileRaids(node.children ?? []));
+function toggleVisualRaid({ raid }) {
+  if (!raid) return;
+  if (interaction === "settings") openRaid(raid);
+  else records.toggle(raid, !raid.done, period(raid.boss.cycle, selectionTime).key);
+}
+function visibleRaids(nodes) {
+  return nodes.flatMap((node) => node.raid ? [node.raid] : visibleRaids(node.children ?? []));
+}
+function refreshVisualScope(nodes) {
+  selection.interrupt();
+  shownVisualRaids = visibleRaids(nodes);
+  refreshBoardActions(selectionTime);
+}
+function resetLayoutZoom() {
+  if (layout === "tiles") tiles.resetZoom();
+  else if (layout === "treemap") treemap.resetZoom();
 }
 function tileOrder(raids) {
   if (mode === "characters") return raids;
@@ -120,6 +137,7 @@ const cardOrder = setupCardOrder(board, (id, targetId) =>
   changeCardOrder(mode, id, targetId),
 );
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const layoutMotion = setupLayoutMotion(board, treemapBoard, reduceMotion);
 const raidViews = $("raidViews");
 const boardMotion = setupBoardMotion(raidViews);
 let selectionTime;
@@ -486,6 +504,7 @@ function collapsible(
   }
   if (actions?.childElementCount) header.append(actions);
   card.dataset.cardKey = key;
+  card.dataset.mapMotionName = name;
   card.dataset.motionKey = "card-" + key;
   card.append(header, body);
 
@@ -759,7 +778,9 @@ function render({
   animateVisibility = false,
   justCleared = false,
   morphControls = false,
+  layoutTransition = false,
 } = {}) {
+  layoutMotion.finish();
   cardOrder.reset();
   selection.interrupt();
   const previous = boardMotion.capture(
@@ -839,17 +860,22 @@ function render({
   board.className = separateMonthly ? "cycle-separated-board" : boardClasses[mode];
   board.replaceChildren();
   const showTiles = layout === "tiles" && visible.length > 0;
-  document.querySelector("main").dataset.layout = showTiles ? "tiles" : "list";
+  const showTreemap = layout === "treemap" && visible.length > 0;
+  const activeLayout = showTreemap ? "treemap" : showTiles ? "tiles" : "list";
+  document.querySelector("main").dataset.layout = activeLayout;
   for (const control of $("boardLayouts").children)
     control.setAttribute("aria-pressed", String(control.dataset.layout === layout));
   tileBoard.hidden = !showTiles;
-  board.hidden = showTiles;
-  if (showTiles) {
-    tiles.render(raidTreemap(tileOrder(visible), mode, {
+  treemapBoard.hidden = !showTreemap;
+  board.hidden = activeLayout !== "list";
+  if (showTiles || showTreemap) {
+    const renderer = showTreemap ? treemap : tiles;
+    const items = showTreemap ? visible : tileOrder(visible);
+    renderer.render(raidTreemap(items, mode, {
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
       actionMode: interaction === "settings" ? "edit" : "check", separateMonthly,
-    }));
-    shownTileRaids = tileRaids(tiles.getVisibleNodes());
+    }), { sync: layoutTransition });
+    shownVisualRaids = visibleRaids(renderer.getVisibleNodes());
   } else if (separateMonthly) {
     const weeklyRaids = visible.filter((raid) => raid.boss.cycle !== "monthly");
     const monthlyRaids = visible.filter((raid) => raid.boss.cycle === "monthly");
@@ -876,7 +902,7 @@ function render({
   } else {
     appendListCards(board, visible, now, { terms, hideDone, filtering });
   }
-  if (!showTiles && !board.children.length) {
+  if (!board.hidden && !board.children.length) {
     const box = el("div", "", "empty-state");
     box.dataset.motionKey = "empty";
     if (filtering) {
@@ -930,22 +956,22 @@ function render({
     }
     board.append(box);
   }
-  if (!showTiles && interaction === "check" && !hideDone) markClearedScopes(raids, separateMonthly);
+  if (!board.hidden && interaction === "check" && !hideDone) markClearedScopes(raids, separateMonthly);
   refreshBoardActions(now, new Map(
-    interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
+    !showTreemap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
   scheduleReset(range, month);
   records.render(raids, now);
   analytics.render(now);
   if (focus)
-    (showTiles ? tileBoard : board)
+    (showTiles ? tileBoard : showTreemap ? treemapBoard : board)
       .querySelector('[data-focus="' + CSS.escape(focus) + '"]')
       ?.focus({ preventScroll: true });
 }
 function refreshBoardActions(now, selectable) {
   selection.refresh(selectable);
-  const shown = !tileBoard.hidden ? shownTileRaids :
+  const shown = board.hidden ? shownVisualRaids :
     [...boardCards].flatMap(([key, card]) => folded.has(key) ? [] : card.raids);
   const complete = $("completeShown");
   complete.disabled = shown.every((raid) => raid.done);
@@ -1246,24 +1272,33 @@ function renderPrices() {
 $("addCharacter").onclick = () => openCharacter();
 $("addSquad").onclick = () => openSquad();
 $("boardLayouts").onclick = (event) => {
-  const next = event.target.closest("[data-layout]")?.dataset.layout;
+  const next = event.target.closest("button[data-layout]")?.dataset.layout;
   if (!next || next === layout) return;
+  const leavingTreemap = layout === "treemap";
+  const enteringTreemap = next === "treemap";
+  const outgoing = leavingTreemap && next === "list" ? layoutMotion.captureExit() : null;
   layout = next;
-  tiles.resetZoom();
-  render({ animateVisibility: true });
+  if (enteringTreemap) selection.reset();
+  resetLayoutZoom();
+  render({
+    animateVisibility: !enteringTreemap && (!leavingTreemap || next === "tiles"),
+    layoutTransition: enteringTreemap,
+  });
+  if (enteringTreemap) layoutMotion.enter();
+  else if (outgoing) layoutMotion.exit(outgoing);
 };
 $("showPrices").onclick = () => $("pricesDialog").showModal();
 $("boardSearch").oninput = () => render({ animateVisibility: true });
 $("hideDone").onchange = () => render({ animateVisibility: true });
 $("separateMonthly").onchange = () => {
-  tiles.resetZoom();
+  resetLayoutZoom();
   render({ animateVisibility: true });
 };
 $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode) return;
   mode = next;
-  tiles.resetZoom();
+  resetLayoutZoom();
   render({ animateVisibility: true });
 };
 function setInteraction(next) {

@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/history.css" />
     <link rel="stylesheet" href="/treemap.css" />
+    <link rel="stylesheet" href="/tile-board.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -89,6 +90,7 @@
           <div id="boardLayouts" class="layout-switch" role="group" aria-label="보스 배치 방식">
             <button type="button" data-layout="list" aria-pressed="true" aria-controls="board">리스트 보기</button>
             <button type="button" data-layout="tiles" aria-pressed="false" aria-controls="tileBoard">칸 보기</button>
+            <button type="button" id="showTreemap" data-layout="treemap" aria-pressed="false" aria-controls="treemapBoard">비례 영역</button>
           </div>
           <button id="showPrices">결정석 가격표</button>
           <button id="openSync" type="button" aria-haspopup="dialog">API 키 연동</button>
@@ -149,6 +151,7 @@
       <div id="raidViews">
         <div id="board"></div>
         <div id="tileBoard" hidden></div>
+        <div id="treemapBoard" hidden></div>
       </div>
       <p class="notice" id="warning" role="alert" hidden></p>
       <footer>

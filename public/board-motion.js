@@ -77,12 +77,12 @@ function exitGhost(element, justCleared) {
       row.classList.add("cleared", "clear-exit");
       row.querySelector(".check-mark").textContent = "✓";
     }
-    const tiles = [...ghost.querySelectorAll(".tm-tile")];
-    if (ghost.matches(".tm-tile")) tiles.unshift(ghost);
+    const tiles = [...ghost.querySelectorAll(".tile-cell")];
+    if (ghost.matches(".tile-cell")) tiles.unshift(ghost);
     for (const tile of tiles) {
-      const check = tile.querySelector(":scope > .tm-label > .tm-check:not([hidden])");
+      const check = tile.querySelector(":scope > .tile-label > .tile-check:not([hidden])");
       if (!check) continue;
-      tile.classList.add("tm-cleared");
+      tile.classList.add("tile-cleared");
       check.textContent = "✓";
       check.parentElement.setAttribute("aria-pressed", "true");
     }

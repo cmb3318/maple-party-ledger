@@ -1,3 +1,42 @@
+/** Compute a non-overlapping squarified tiling, preserving fractional area. */
+export function squarify(items, bounds) {
+  if (!(bounds.width > 0 && bounds.height > 0)) return [];
+  const ordered = items.filter(item => Number.isFinite(item.amount) && item.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  if (!ordered.length) return [];
+  const unit = bounds.width * bounds.height / ordered.reduce((sum, item) => sum + item.amount, 0);
+  const rect = {...bounds};
+  const result = [];
+  const worst = (sum, low, high, side) => Math.max(side ** 2 * high / sum ** 2, sum ** 2 / (side ** 2 * low));
+  let i = 0;
+  while (i < ordered.length) {
+    const side = Math.min(rect.width, rect.height);
+    const start = i;
+    const high = ordered[i++].amount * unit;
+    let sum = high;
+    let low = high;
+    while (i < ordered.length) {
+      const next = ordered[i].amount * unit;
+      if (worst(sum + next, next, high, side) > worst(sum, low, high, side)) break;
+      sum += next;
+      low = next;
+      i++;
+    }
+    const vertical = rect.width >= rect.height;
+    const strip = i === ordered.length ? (vertical ? rect.width : rect.height) : sum / side;
+    let offset = 0;
+    for (let j = start; j < i; j++) {
+      const length = j + 1 === i ? side - offset : ordered[j].amount * unit / strip;
+      result.push({item: ordered[j], x: rect.x + (vertical ? 0 : offset),
+        y: rect.y + (vertical ? offset : 0), width: vertical ? strip : length, height: vertical ? length : strip});
+      offset += length;
+    }
+    if (vertical) { rect.x += strip; rect.width -= strip; }
+    else { rect.y += strip; rect.height -= strip; }
+  }
+  return result;
+}
+
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
   node.className = className;
@@ -5,283 +44,295 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createTileBoard(host, { formatMeso, onToggleBoss, onZoomChange }) {
+export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomChange} = {}) {
+  host.classList.add("ledger-treemap");
   const nav = el("nav", "tm-path");
-  nav.setAttribute("aria-label", "칸 보기 경로");
+  nav.setAttribute("aria-label", "비례 영역 경로");
   const surface = el("div", "tm-maps");
+  const scopes = new Map();
   const tooltip = el("div", "tm-tooltip");
   tooltip.hidden = true;
   tooltip.setAttribute("role", "tooltip");
   host.replaceChildren(nav, surface, tooltip);
-
   const entries = new Map();
   const paths = new Map();
-  const scopes = new Map();
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let nodes = [];
-  let zoom;
-  let owner;
-  let lastTouch;
+  let zoom = null;
+  let frame = 0;
+  let owner = null;
+  let lastTouch = null;
 
-  const zoomPath = () => paths.get(zoom) ?? [];
-  const getVisibleNodes = () => zoom ? [zoomPath().at(-1)] : nodes;
+  const getVisibleNodes = () => zoom && paths.has(zoom) ? [paths.get(zoom).at(-1)] : nodes;
 
-  function hideTooltip() {
-    owner = undefined;
-    tooltip.hidden = true;
+  function requestLayout() {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); });
   }
-
+  function setZoom(id, focus = true) {
+    if (id === zoom || (id && !paths.has(id))) return;
+    zoom = id;
+    hide();
+    layout();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      surface.animate?.([{opacity: .5}, {opacity: 1}], {duration: 170, easing: "ease-out"});
+    }
+    if (focus) nav.querySelector("[aria-current]")?.focus({preventScroll: true});
+    onZoomChange?.(getVisibleNodes());
+  }
+  function hide() { owner = null; tooltip.hidden = true; }
   function describe(path) {
     const node = path.at(-1);
-    return [
-      path.map((point) => point.name).join(" › "),
-      formatMeso(node.amount),
-      node.detail,
-      typeof node.cleared === "boolean" ? (node.cleared ? "격파 완료" : "미격파") : null,
-    ].filter(Boolean).join("\n");
+    return [path.map(point => point.name).join(" › "), formatMeso(node.amount), node.detail,
+      typeof node.cleared === "boolean" ? (node.cleared ? "격파 완료" : "미격파") : null].filter(Boolean).join("\n");
   }
-
-  function showTooltip(x, y, entry) {
-    if (host.closest(".drag-selecting")) return;
+  function show(x, y, entry) {
     owner = entry;
     tooltip.textContent = describe(entry.path);
     tooltip.hidden = false;
     const margin = 8;
-    const left = Math.min(x + 14, innerWidth - tooltip.offsetWidth - margin);
-    const top = Math.min(y + 14, innerHeight - tooltip.offsetHeight - margin);
-    tooltip.style.left = Math.max(margin, left) + "px";
-    tooltip.style.top = Math.max(margin, top) + "px";
+    tooltip.style.left = Math.max(margin, Math.min(x + 14, innerWidth - tooltip.offsetWidth - margin)) + "px";
+    tooltip.style.top = Math.max(margin, Math.min(y + 14, innerHeight - tooltip.offsetHeight - margin)) + "px";
   }
-
-  function setZoom(id, focus = true) {
-    if (id === zoom || (id && !paths.has(id))) return;
-    zoom = id;
-    hideTooltip();
-    drawBoard();
-    if (!reduced.matches) surface.animate([{ opacity: 0.6 }, { opacity: 1 }], 170);
-    if (focus) nav.querySelector("[aria-current]")?.focus({ preventScroll: true });
-    onZoomChange(getVisibleNodes());
-  }
-
   function makeEntry(id) {
     const tile = el("div", "tm-tile");
-    tile.dataset.motionKey = "tile-" + id;
     const label = el("button", "tm-label");
     label.type = "button";
     const image = el("span", "tm-image");
     const text = el("span", "tm-text");
-    const title = el("span", "tm-title");
     const name = el("span", "tm-name");
-    const badge = el("span", "difficulty tm-badge");
     const amount = el("span", "tm-value");
-    const check = el("span", "tm-check");
-    check.setAttribute("aria-hidden", "true");
-    title.append(name, badge);
-    text.append(title, amount);
-    label.append(image, text, check);
-    const children = el("div", "tm-children");
-    tile.append(label, children);
-    const entry = { tile, label, image, name, badge, amount, check, children };
-
-    label.addEventListener("click", (event) => {
-      if (entry.node.raid) {
-        if (event.detail <= 1) onToggleBoss(entry.node);
+    text.append(name, amount);
+    label.append(image, text);
+    tile.append(label);
+    const entry = {tile, label, image, name, amount, path: []};
+    label.addEventListener("click", event => {
+      const node = entry.path.at(-1);
+      if (entry.action) {
+        // A mouse double-click dispatches two clicks before dblclick. A boss
+        // tile has one action, not two toggles followed by a zoom.
+        if (event.detail <= 1) onToggleBoss(node);
       } else if (event.detail === 0) {
         setZoom(id);
       }
     });
     label.addEventListener("dblclick", () => {
-      if (!entry.node.raid) setZoom(id);
+      if (!entry.action) setZoom(id);
     });
-    label.addEventListener("keydown", (event) => {
+    label.addEventListener("keydown", event => {
       if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
     });
-    label.addEventListener("pointerup", (event) => {
-      if (event.pointerType !== "touch" || entry.node.raid) return;
+    label.addEventListener("pointerup", event => {
+      if (event.pointerType !== "touch" || entry.action) return;
       if (lastTouch?.id === id && event.timeStamp - lastTouch.time < 400) {
-        lastTouch = undefined;
+        lastTouch = null;
         setZoom(id);
       } else {
-        lastTouch = { id, time: event.timeStamp };
-        showTooltip(event.clientX, event.clientY, entry);
+        lastTouch = {id, time: event.timeStamp};
+        show(event.clientX, event.clientY, entry);
       }
     });
-    label.addEventListener("pointermove", (event) => {
-      if (event.pointerType !== "touch" && !event.buttons)
-        showTooltip(event.clientX, event.clientY, entry);
+    label.addEventListener("pointermove", event => {
+      if (event.pointerType !== "touch") show(event.clientX, event.clientY, entry);
     });
-    label.addEventListener("pointerleave", (event) => {
-      if (event.pointerType !== "touch" && owner === entry) hideTooltip();
-    });
+    label.addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && owner === entry) hide(); });
     label.addEventListener("focus", () => {
-      if (!label.matches(":focus-visible")) return;
-      const rect = label.getBoundingClientRect();
-      showTooltip(rect.left, rect.bottom, entry);
+      const box = label.getBoundingClientRect();
+      show(box.left, box.bottom, entry);
     });
-    label.addEventListener("blur", () => {
-      if (owner === entry) hideTooltip();
-    });
+    label.addEventListener("blur", () => { if (owner === entry) hide(); });
     return entry;
   }
-
-  function updateEntry(entry, node) {
-    const { tile, label, image, name, badge, amount, check, children } = entry;
-    const group = Boolean(node.children?.length);
-    const checkable = Boolean(node.raid && node.actionMode !== "edit");
-    entry.node = node;
+  function updateEntry(entry, node, box, expanded, header) {
+    const {tile, label, image, name, amount} = entry;
     entry.path = paths.get(node.id);
     tile.dataset.kind = node.kind;
-    tile.classList.toggle("tm-group", group);
+    tile.classList.toggle("tm-group", expanded);
     tile.classList.toggle("tm-cleared", Boolean(node.cleared));
-    tile.toggleAttribute("data-solo", Boolean(node.solo));
     const color = /^#[\da-f]{3,8}$/i.test(node.color ?? "") ? node.color : "";
     tile.style.setProperty("--tm-color", color || "var(--accent)");
+    for (const [key, value] of Object.entries({left: box.x, top: box.y, width: box.width, height: box.height})) {
+      tile.style[key] = value + "px";
+    }
+    label.style.height = expanded ? header + "px" : "";
     name.textContent = node.name;
-    badge.hidden = !node.badge;
-    if (node.badge) {
-      badge.textContent = node.badge;
-      badge.dataset.level = node.badge;
+    const renderedAmount = formatMeso(node.amount);
+    amount.textContent = renderedAmount;
+    label.classList.toggle("tm-hide-text", box.width < 62 || box.height < 30 || (expanded && header < 14));
+    // Suppress values rather than showing a misleading truncated currency amount.
+    const approximateAmountWidth = Array.from(renderedAmount).reduce((pixels, digit) =>
+      pixels + (digit.charCodeAt(0) > 127 ? 11.5 : digit === " " ? 3.5 : 7.1), 0);
+    const valueSpace = box.width - (expanded && node.kind === "character" && (node.createImage || node.image) ? 42 : 8);
+    label.classList.toggle("tm-hide-value", valueSpace < approximateAmountWidth ||
+      (expanded && header < 32) || (!expanded && box.height < 54));
+    image.hidden = !(node.createImage || node.image) || box.width < 37 || (expanded ? header : box.height) < 26;
+    if (!image.hidden && entry.imageNode !== node) {
+      const custom = node.createImage?.();
+      if (custom) image.replaceChildren(custom);
+      else if (node.image) {
+        const img = el("img", "");
+        img.alt = "";
+        img.decoding = "async";
+        img.src = node.image;
+        image.replaceChildren(img);
+      }
+      entry.imageNode = node;
     }
-    amount.textContent = formatMeso(node.amount);
-    const artwork = node.createImage?.();
-    image.hidden = !artwork;
-    if (artwork) image.replaceChildren(artwork);
-    else image.replaceChildren();
-
-    children.hidden = !group;
-    children.classList.toggle("tm-leaves", Boolean(node.children?.[0]?.raid));
+    entry.action = Boolean(onToggleBoss && !node.children?.length && node.actionLabel);
     const detail = describe(entry.path).replaceAll("\n", ", ");
-    label.setAttribute("aria-label", detail + ", " + (node.actionLabel ?? "그룹 확대"));
-    if (checkable) {
-      label.dataset.raid = node.raidKey;
-      label.dataset.focus = "check-" + node.raidKey;
-      label.setAttribute("aria-pressed", String(node.cleared));
-    } else {
-      delete label.dataset.raid;
-      delete label.dataset.focus;
-      label.removeAttribute("aria-pressed");
-    }
-    if (node.raid && !checkable) label.setAttribute("aria-haspopup", "dialog");
+    label.setAttribute("aria-label", entry.action ? detail + ", " + node.actionLabel : detail);
+    tile.classList.toggle("tm-action", entry.action);
+    if (entry.action && node.actionMode === "edit") label.setAttribute("aria-haspopup", "dialog");
     else label.removeAttribute("aria-haspopup");
-    check.hidden = !node.raid;
-    check.textContent = checkable ? (node.cleared ? "✓" : "□") : "✎";
+    if (entry.action && node.actionMode !== "edit") label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
+    else label.removeAttribute("aria-pressed");
+    if (entry.action && !entry.check) {
+      const check = el("span", "tm-check");
+      check.setAttribute("aria-hidden", "true");
+      label.append(check);
+      entry.check = check;
+    }
+    if (entry.check) {
+      entry.check.hidden = !entry.action || box.width < 35 || box.height < 34;
+      entry.check.textContent = node.actionMode === "edit" ? "✎" : node.cleared ? "✓" : "□";
+    }
   }
-
   function updateNav(path) {
-    const signature = JSON.stringify(path.map((node) => [node.id, node.name]));
+    const signature = JSON.stringify(path.map(node => [node.id, node.name]));
     if (nav.dataset.route === signature) return;
     nav.dataset.route = signature;
     nav.replaceChildren();
-    [null, ...path].forEach((node, index) => {
-      if (index) {
-        const separator = el("span", "tm-separator", "›");
-        separator.setAttribute("aria-hidden", "true");
-        nav.append(separator);
-      }
+    [null, ...path].forEach((node, i) => {
+      if (i) { const separator = el("span", "tm-separator", "›"); separator.setAttribute("aria-hidden", "true"); nav.append(separator); }
       const crumb = el("button", "tm-crumb", node?.name ?? "전체");
       crumb.type = "button";
-      crumb.onclick = () => setZoom(node?.id);
-      if (index === path.length) crumb.setAttribute("aria-current", "location");
+      crumb.addEventListener("click", () => setZoom(node?.id ?? null));
+      if (i === path.length) crumb.setAttribute("aria-current", "location");
       nav.append(crumb);
     });
-    nav.append(el("span", "tm-hint", "그룹 더블클릭: 확대"));
+    nav.append(el("span", "tm-hint", "보스 클릭: 선택 · 그룹 더블클릭: 확대"));
   }
+  const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(requestLayout) : null;
+  if (resizeObserver) resizeObserver.observe(surface);
+  else addEventListener("resize", requestLayout);
 
-  function getScope(cycle) {
-    const key = cycle?.id;
+  function scopeFor(cycle) {
+    const key = cycle?.id ?? null;
     let scope = scopes.get(key);
     if (!scope) {
       const pane = el("section", "tm-pane");
       const title = el("h2", "tm-period");
       const stage = el("div", "tm-stage");
       stage.setAttribute("role", "group");
+      const empty = el("p", "tm-empty", "표시할 메소가 없음");
       pane.append(title, stage);
-      scope = { pane, title, stage };
+      scope = {pane, title, stage, empty};
       scopes.set(key, scope);
+      resizeObserver?.observe(stage);
     }
     scope.title.hidden = !cycle;
-    scope.title.textContent = cycle?.name ?? "";
-    scope.stage.setAttribute("aria-label", cycle ? cycle.name + " 보스 칸" : "보스 칸");
+    if (cycle) scope.title.textContent = cycle.name;
+    scope.stage.setAttribute("aria-label", cycle ? cycle.name + " 메소 비례 영역" : "메소 비례 영역");
+    scope.pane.classList.toggle("tm-cycle", Boolean(cycle));
+    scope.pane.toggleAttribute("data-monthly-section", cycle?.cycle === "monthly" || cycle?.name === "월간");
     return scope;
   }
 
-  function drawBoard() {
-    const path = zoomPath();
-    updateNav(path);
+  function mapScopes(path) {
     const visible = getVisibleNodes();
-    const periods = visible[0]?.kind === "cycle"
-      ? visible.map((cycle) => ({ cycle, items: cycle.children ?? [] }))
-      : [{ cycle: path[0]?.kind === "cycle" ? path[0] : undefined, items: visible }];
-    const used = new Set();
-    const mounted = new Set();
-    let first;
-
-    function draw(items, parent) {
-      let cursor = parent.firstElementChild;
-      for (const node of items) {
-        const entry = entries.get(node.id) ?? makeEntry(node.id);
-        used.add(node.id);
-        entries.set(node.id, entry);
-        updateEntry(entry, node);
-        if (entry.tile !== cursor) parent.insertBefore(entry.tile, cursor);
-        cursor = entry.tile.nextElementSibling;
-        first ??= entry.label;
-        if (node.children) draw(node.children, entry.children);
-      }
+    if (visible.length && visible.every(node => node.kind === "cycle")) {
+      return [...visible].sort((a, b) => Number(a.cycle === "monthly" || a.name === "월간") -
+        Number(b.cycle === "monthly" || b.name === "월간"))
+        .map(cycle => ({cycle, nodes: cycle.children ?? []}));
     }
-
-    periods.forEach(({ cycle, items }, index) => {
-      const scope = getScope(cycle);
-      mounted.add(scope.pane);
-      const previous = surface.children[index];
-      if (previous !== scope.pane) surface.insertBefore(scope.pane, previous ?? null);
-      draw(items, scope.stage);
-    });
-    for (const [id, entry] of entries) {
-      if (used.has(id)) continue;
-      if (entry.tile.contains(document.activeElement)) first?.focus({ preventScroll: true });
-      if (owner === entry) hideTooltip();
-      if (entry.tile.isConnected) entry.tile.remove();
-      entries.delete(id);
-    }
-    for (const [key, { pane }] of scopes) {
-      if (mounted.has(pane)) continue;
-      pane.remove();
-      scopes.delete(key);
-    }
+    const rootCycle = path[0]?.kind === "cycle" ? path[0] : null;
+    return [{cycle: rootCycle, nodes: visible}];
   }
 
-  function index(items, prefix = []) {
-    for (const node of items) {
+  function layout() {
+    if (!surface.clientWidth) { hide(); return; }
+    const path = paths.get(zoom) ?? [];
+    updateNav(path);
+    const used = new Set();
+    const mounted = new Set();
+    const categoryGap = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * .55;
+    let first;
+    const draw = (items, bounds, parent) => {
+      for (const {item, ...rect} of squarify(items, bounds)) {
+        const gap = Math.min(item.children?.length ? categoryGap : 2, rect.width / 3, rect.height / 3);
+        const box = {x: rect.x + gap / 2, y: rect.y + gap / 2, width: rect.width - gap, height: rect.height - gap};
+        const children = item.children ?? [];
+        const expanded = children.some(child => child.amount > 0) && box.width >= 11 && box.height >= 11;
+        const header = !expanded ? 0 : box.width < 62 || box.height < 30 ? Math.min(9, box.height / 3) :
+          Math.min(item.kind === "character" ? 38 : 33, Math.floor(box.height * .32));
+        const entry = entries.get(item.id) ?? makeEntry(item.id);
+        entry.tile.dataset.tmId = item.id;
+        used.add(item.id);
+        entries.set(item.id, entry);
+        updateEntry(entry, item, box, expanded, header);
+        if (entry.tile.parentElement !== parent) parent.append(entry.tile);
+        first ??= entry.label;
+        if (expanded) draw(children, {x: 1, y: header + 1, width: box.width - 2,
+          height: box.height - header - 2}, entry.tile);
+      }
+    };
+    const activeScopes = mapScopes(path).map(({cycle, nodes}) => {
+      const scope = scopeFor(cycle);
+      mounted.add(scope.pane);
+      return {scope, nodes};
+    });
+    activeScopes.forEach(({scope}, i) => {
+      const previous = surface.children[i];
+      if (previous !== scope.pane) surface.insertBefore(scope.pane, previous ?? null);
+    });
+    for (const [key, scope] of scopes) {
+      if (mounted.has(scope.pane)) continue;
+      resizeObserver?.unobserve(scope.stage);
+      scope.pane.remove();
+      scopes.delete(key);
+    }
+    for (const {scope, nodes} of activeScopes) {
+      const {stage, empty} = scope;
+      const before = used.size;
+      draw(nodes, {x: 0, y: 0, width: stage.clientWidth, height: stage.clientHeight}, stage);
+      if (used.size > before) empty.remove();
+      else if (!empty.parentElement) stage.append(empty);
+    }
+    for (const [id, entry] of entries) {
+      if (used.has(id)) continue;
+      if (entry.tile.contains(document.activeElement)) first?.focus({preventScroll: true});
+      if (owner === entry) hide();
+      entry.tile.remove();
+      entries.delete(id);
+    }
+  }
+  function index(nodes, prefix = []) {
+    for (const node of nodes) {
       const path = [...prefix, node];
       paths.set(node.id, path);
       if (node.children) index(node.children, path);
     }
   }
-
-  host.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (zoom) {
-      event.preventDefault();
-      setZoom(zoomPath().at(-2)?.id);
-    } else hideTooltip();
+  host.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (zoom) { event.stopPropagation(); setZoom(paths.get(zoom)?.at(-2)?.id ?? null); }
+    else hide();
   });
-  host.addEventListener("focusout", (event) => {
-    if (!host.contains(event.relatedTarget)) hideTooltip();
-  });
-  document.addEventListener("pointerdown", () => {
-    if (owner) hideTooltip();
-  });
+  host.addEventListener("focusout", event => { if (!host.contains(event.relatedTarget)) hide(); });
+  document.addEventListener("pointerdown", event => { if (owner && !host.contains(event.target)) hide(); });
   return {
-    render(nextNodes) {
-      nodes = nextNodes;
+    render(nextNodes, {sync = false} = {}) {
+      nodes = nextNodes ?? [];
       paths.clear();
       index(nodes);
-      if (!paths.has(zoom)) zoom = undefined;
-      hideTooltip();
-      drawBoard();
+      if (zoom && !paths.has(zoom)) zoom = null;
+      if (sync) {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        layout();
+      } else {
+        requestLayout();
+      }
     },
     getVisibleNodes,
-    resetZoom() { zoom = undefined; },
+    resetZoom() { setZoom(null, false); }
   };
 }

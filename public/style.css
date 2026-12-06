@@ -2264,7 +2264,28 @@ button[data-raid].drag-selected::before {
   }
 }
 
-main[data-layout="tiles"] #foldCards { display: none; }
+main[data-layout="tiles"] #foldCards,
+main[data-layout="treemap"] #foldCards,
+main[data-layout="treemap"] .drag-hint,
+main[data-layout="treemap"] #startRaidSelection { display: none; }
 .earnings .money-number {
   word-break: keep-all;
+}
+
+/* Proportion view transitions keep the original geometry and layer. */
+.ledger-treemap.layout-motion-active { animation: none; }
+.layout-motion-active .tm-tile, .layout-motion-overlay .tm-tile { transition: none; }
+.layout-motion-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+.layout-motion-shell {
+  position: absolute;
+  overflow: hidden;
+  border-radius: .35rem;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--surface);
 }
