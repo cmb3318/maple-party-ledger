@@ -2282,17 +2282,9 @@ main[data-layout="treemap"] #startRaidSelection { display: none; }
   pointer-events: none;
   z-index: 12;
 }
-.layout-motion-shell {
+.layout-motion-copy {
   position: absolute;
   overflow: hidden;
-  border-radius: .35rem;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--surface);
-}
-.layout-motion-copy {
   transform-origin: top left;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 .layout-motion-copy > * { position: absolute; }

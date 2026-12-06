@@ -5,7 +5,6 @@ const px = value => value + "px";
 const box = (x, y, width, height) => ({left: px(x), top: px(y), width: px(width), height: px(height)});
 const frame = rect => box(rect.left, rect.top, rect.width, rect.height);
 const tileRoots = host => [...host.querySelectorAll(".tm-stage > .tm-tile")];
-const tileName = tile => tile.querySelector(":scope > .tm-label .tm-name")?.textContent;
 const roots = {
   list: "[data-card-key]",
   tiles: ".tile-stage > .tile-node",
@@ -102,68 +101,6 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
     settle(action);
   }
 
-  function captureExit() {
-    if (reduced.matches || map.hidden || !map.animate) return [];
-    return tileRoots(map).filter(tile => {
-      const r = tile.getBoundingClientRect();
-      return r.bottom > 0 && r.top < innerHeight && r.width > 0 && r.height > 0;
-    }).map(tile => ({
-      rect: tile.getBoundingClientRect(),
-      name: tileName(tile),
-      monthly: Boolean(tile.closest("[data-monthly-section]")),
-      clone: ghostOf(tile),
-    }));
-  }
-
-  function exit(origins) {
-    if (!origins?.length || board.hidden || reduced.matches) return;
-    const destinations = [...board.querySelectorAll("[data-card-key]")];
-    if (!destinations.length) return;
-    const overlay = document.createElement("div");
-    overlay.className = "layout-motion-overlay";
-    overlay.inert = true;
-    overlay.setAttribute("aria-hidden", "true");
-    document.body.append(overlay);
-    const action = newRun(board, overlay);
-    const available = new Set(destinations);
-    const hit = new Set();
-    for (const {rect, name, monthly, clone} of origins) {
-      const candidates = [...available];
-      const destination = candidates.find(card =>
-        (card.dataset.mapMotionName ?? card.querySelector(".card-name")?.textContent) === name
-          && Boolean(card.closest("[data-list-cycle=monthly]")) === monthly)
-        ?? candidates[0];
-      if (!destination) break;
-      available.delete(destination);
-      hit.add(destination);
-      const target = (destination.querySelector(".card-head") ?? destination).getBoundingClientRect();
-      const shell = document.createElement("div");
-      shell.className = "layout-motion-shell";
-      Object.assign(clone.style, box(0, 0, rect.width, rect.height));
-      clone.removeAttribute("id");
-      shell.append(clone);
-      overlay.append(shell);
-      const foldedHeight = Math.min(24, rect.height, Math.max(12, target.height));
-      const folded = box(rect.left, rect.top + (rect.height - foldedHeight) / 2, rect.width, foldedHeight);
-      const atTarget = box(target.left, target.top + (target.height - foldedHeight) / 2, target.width, foldedHeight);
-      Object.assign(shell.style, atTarget);
-      play(action, shell, [frame(rect), {...folded, offset: .38}, {...atTarget, opacity: .65, offset: .82}, {...atTarget, opacity: 0}], 425);
-      play(action, clone, [
-        {transform: "none"},
-        {transform: `translateY(${-(rect.height - foldedHeight) / 2}px)`},
-      ], 200);
-    }
-    for (const card of destinations) {
-      const rect = card.getBoundingClientRect();
-      if (rect.top > innerHeight || rect.bottom < 0) continue;
-      play(action, card, [
-        {clipPath: "inset(0 0 100% 0)", transform: "translateY(-5px)", opacity: .45},
-        {clipPath: "inset(0)", transform: "none", opacity: 1},
-      ], 275, hit.has(card) ? 340 : 385);
-    }
-    settle(action);
-  }
-
   function visibleGroups(view) {
     const groups = [];
     for (const element of hosts[view].querySelectorAll(roots[view])) {
@@ -176,9 +113,7 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
   }
 
   function captureSwitch(from, to) {
-    if (reduced.matches || !viewport.animate) return;
-    if (from === "treemap" && to === "list") return { origins: captureExit() };
-    if (from !== "tiles" && to !== "tiles") return;
+    if (reduced.matches || !viewport.animate || (from === "list" && to === "treemap")) return;
     return {
       height: viewport.getBoundingClientRect().height,
       accent: getComputedStyle(hosts[from]).getPropertyValue("--accent"),
@@ -186,7 +121,7 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
     };
   }
 
-  function morphTiles(view, before) {
+  function morphGroups(view, before, resizeCards) {
     if (!before || hosts[view].hidden) return;
     const next = visibleGroups(view);
     if (!before.groups.length && !next.length) return;
@@ -203,7 +138,7 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
     for (const { key, rect, head, clone } of before.groups) {
       const target = destinations.get(key);
       const shell = document.createElement("div");
-      shell.className = "layout-motion-shell layout-motion-copy";
+      shell.className = "layout-motion-copy";
       Object.assign(shell.style, frame(rect));
       Object.assign(clone.style, box(0, 0, rect.width, rect.height));
       shell.append(clone);
@@ -211,22 +146,26 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
       const x = target ? target.head.left - head.left : 0;
       const y = target ? target.head.top - head.top : -10;
       const width = target ? clamp(target.rect.width / rect.width, .76, 1.28) : .98;
-      play(action, shell, [
-        { opacity: 1, transform: "none" },
-        { opacity: .48, offset: .45 },
-        { opacity: 0, transform: `translate(${x}px, ${y}px) scale(${width}, .97)` },
-      ], 410);
+      const start = { opacity: 1, transform: "none" };
+      const end = { opacity: 0, transform: `translate(${x}px, ${y}px) scale(${width}, .97)` };
+      if (resizeCards && target) {
+        start.height = px(rect.height);
+        end.height = px(target.rect.height);
+      }
+      play(action, shell, [start, { opacity: .48, offset: .45 }, end], 410);
     }
     next.forEach(({ key, element, rect, head }, index) => {
       const from = sources.get(key);
       const x = from ? from.head.left - head.left : 0;
       const y = from ? from.head.top - head.top : 12;
       const width = from ? clamp(from.rect.width / rect.width, .76, 1.28) : .98;
-      play(action, element, [
-        { opacity: .2, transform: `translate(${x}px, ${y}px) scale(${width}, .97)`, transformOrigin: "top left" },
-        { opacity: 1, offset: .8 },
-        { opacity: 1, transform: "none", transformOrigin: "top left" },
-      ], 455, Math.min(index, 4) * 12);
+      const start = { opacity: .2, transform: `translate(${x}px, ${y}px) scale(${width}, .97)`, transformOrigin: "top left" };
+      const end = { opacity: 1, transform: "none", transformOrigin: "top left" };
+      if (resizeCards && from && from.rect.height < rect.height) {
+        start.clipPath = `inset(0 0 ${px(rect.height - from.rect.height)} 0)`;
+        end.clipPath = "inset(0)";
+      }
+      play(action, element, [start, { opacity: 1, offset: .8 }, end], 455, Math.min(index, 4) * 12);
     });
     const height = viewport.getBoundingClientRect().height;
     if (Math.abs(height - before.height) > 2) {
@@ -237,9 +176,8 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
 
   function switchView(from, to, before) {
     if (reduced.matches) return;
-    if (from === "tiles" || to === "tiles") morphTiles(to, before);
-    else if (to === "treemap") enter();
-    else if (before?.origins) exit(before.origins);
+    if (from === "list" && to === "treemap") enter();
+    else morphGroups(to, before, from === "treemap" && to === "list");
   }
 
   // Fixed-coordinate ghosts must never lag behind a scrolled or resized board.

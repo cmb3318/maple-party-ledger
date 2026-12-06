@@ -504,7 +504,6 @@ function collapsible(
   }
   if (actions?.childElementCount) header.append(actions);
   card.dataset.cardKey = key;
-  card.dataset.mapMotionName = name;
   card.dataset.motionKey = "card-" + key;
   card.append(header, body);
 
