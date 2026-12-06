@@ -50,8 +50,8 @@
 .tile-children {
   position: relative;
   display: grid;
-  gap: 0.35rem;
-  padding: 0 0.45rem 0.45rem;
+  gap: 0.3rem;
+  padding: 0 0.4rem 0.4rem;
 }
 .tile-stage > [data-solo] > .tile-children:not(.tile-leaves) {
   grid-template-columns: repeat(var(--board-columns), minmax(0, 1fr));
@@ -70,8 +70,28 @@
   .tile-leaves { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 .tile-cell {
-  aspect-ratio: 3 / 2;
+  display: grid;
+  grid-template: "cell" auto / minmax(0, 1fr);
+  inline-size: 100%;
+  aspect-ratio: 9 / 4;
+  min-block-size: 4rem;
   background-color: color-mix(in srgb, var(--tile-color, var(--accent)) 12%, var(--panel-2));
+}
+.tile-cell.tile-contextual { min-block-size: 4.65rem; }
+.tile-context {
+  grid-area: cell;
+  align-self: flex-start;
+  justify-self: start;
+  z-index: 1;
+  max-width: calc(100% - 1.85rem);
+  margin: 0.22rem 0.35rem 0;
+  padding: 0.08rem 0.24rem;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--tile-color, var(--accent)) 47%, var(--ink));
+  background: color-mix(in srgb, var(--tile-color, var(--accent)) 15%, var(--well));
+  font-size: 0.7rem;
+  line-height: 1.15;
+  text-overflow: ellipsis;
 }
 .tile-label {
   width: 100%;
@@ -95,20 +115,20 @@
   font-size: 1rem;
 }
 .tile-cell > .tile-label {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  gap: 0.24rem;
-  align-content: center;
-  justify-items: center;
-  text-align: center;
-  overflow: hidden;
+  grid-area: cell;
+  position: static;
+  gap: 0.36rem;
+  padding: 0.24rem 0.36rem 0.3rem;
+  text-align: left;
 }
+.tile-cell > .tile-label:active { transform: none; }
+.tile-cell.tile-contextual > .tile-label { padding-block-start: 1.38rem; }
+.tile-cell:not(.tile-contextual) > .tile-label { padding-inline-end: 1.25rem; }
 .tile-image { flex: none; }
 .tile-cell .tile-image > .emblem { width: 1.38rem; height: 1.38rem; }
 .tile-text {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.08rem;
   min-width: 0;
   max-width: 100%;
   line-height: 1.2;
@@ -116,12 +136,11 @@
 .tile-title {
   display: flex;
   align-items: baseline;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 0.1rem 0.24rem;
   min-width: 0;
 }
-.tile-group > .tile-label .tile-title { justify-content: flex-start; }
 .tile-children > .tile-group > .tile-label > .tile-text {
   display: flex;
   align-items: baseline;

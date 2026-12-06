@@ -137,7 +137,7 @@ const cardOrder = setupCardOrder(board, (id, targetId) =>
   changeCardOrder(mode, id, targetId),
 );
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const layoutMotion = setupLayoutMotion(board, treemapBoard, reduceMotion);
+const layoutMotion = setupLayoutMotion(board, treemapBoard, tileBoard, reduceMotion);
 const raidViews = $("raidViews");
 const boardMotion = setupBoardMotion(raidViews);
 let selectionTime;
@@ -1274,18 +1274,13 @@ $("addSquad").onclick = () => openSquad();
 $("boardLayouts").onclick = (event) => {
   const next = event.target.closest("button[data-layout]")?.dataset.layout;
   if (!next || next === layout) return;
-  const leavingTreemap = layout === "treemap";
-  const enteringTreemap = next === "treemap";
-  const outgoing = leavingTreemap && next === "list" ? layoutMotion.captureExit() : null;
+  const from = layout;
+  const before = layoutMotion.captureSwitch(from, next);
   layout = next;
-  if (enteringTreemap) selection.reset();
+  if (next === "treemap") selection.reset();
   resetLayoutZoom();
-  render({
-    animateVisibility: !enteringTreemap && (!leavingTreemap || next === "tiles"),
-    layoutTransition: enteringTreemap,
-  });
-  if (enteringTreemap) layoutMotion.enter();
-  else if (outgoing) layoutMotion.exit(outgoing);
+  render({ layoutTransition: next === "treemap" });
+  layoutMotion.switchView(from, next, before);
 };
 $("showPrices").onclick = () => $("pricesDialog").showModal();
 $("boardSearch").oninput = () => render({ animateVisibility: true });

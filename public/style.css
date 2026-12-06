@@ -2289,3 +2289,10 @@ main[data-layout="treemap"] #startRaidSelection { display: none; }
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--surface);
 }
+.layout-motion-copy {
+  transform-origin: top left;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.layout-motion-copy > * { position: absolute; }

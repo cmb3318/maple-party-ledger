@@ -29,7 +29,8 @@
   overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--tm-edge);
   background: color-mix(in srgb, var(--tm-color, var(--accent)) 22%, var(--panel-2));
-  transition: left 190ms ease, top 190ms ease, width 190ms ease, height 190ms ease,
+  --tile-reflow: 235ms cubic-bezier(.25,.76,.28,1);
+  transition: left var(--tile-reflow), top var(--tile-reflow), width var(--tile-reflow), height var(--tile-reflow),
     background-color 180ms ease, opacity 180ms ease, filter 180ms ease;
 }
 .tm-group[data-kind="character"] { background: color-mix(in srgb, var(--tm-color, var(--accent)) 8%, var(--panel)); }

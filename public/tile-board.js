@@ -70,6 +70,9 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
   function makeEntry(id) {
     const tile = el("div", "tile-node");
     tile.dataset.motionKey = "tile-" + id;
+    tile.dataset.tileId = id;
+    const contextButton = el("button", "tile-context");
+    contextButton.type = "button";
     const label = el("button", "tile-label");
     label.type = "button";
     const image = el("span", "tile-image");
@@ -84,8 +87,9 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     text.append(title, amount);
     label.append(image, text, check);
     const children = el("div", "tile-children");
-    tile.append(label, children);
-    const entry = { tile, label, image, name, badge, amount, check, children };
+    tile.append(contextButton, label, children);
+    const entry = { tile, label, image, name, badge, amount, check, children, contextButton };
+    contextButton.onclick = () => setZoom(entry.context.id);
 
     label.addEventListener("click", (event) => {
       if (entry.node.raid) {
@@ -128,14 +132,16 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     return entry;
   }
 
-  function updateEntry(entry, node) {
-    const { tile, label, image, name, badge, amount, check, children } = entry;
+  function updateEntry(entry, node, context, packsParties) {
+    const { tile, label, image, name, badge, amount, check, children, contextButton } = entry;
     const group = Boolean(node.children?.length);
     const checkable = Boolean(node.raid && node.actionMode !== "edit");
     entry.node = node;
+    entry.context = context;
     entry.path = paths.get(node.id);
     tile.classList.toggle("tile-group", group);
     tile.classList.toggle("tile-cell", !group);
+    tile.classList.toggle("tile-contextual", Boolean(context));
     tile.classList.toggle("tile-cleared", Boolean(node.cleared));
     tile.toggleAttribute("data-solo", Boolean(node.solo));
     const color = /^#[\da-f]{3,8}$/i.test(node.color ?? "") ? node.color : "";
@@ -147,13 +153,19 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
       badge.dataset.level = node.badge;
     }
     amount.textContent = formatMeso(node.amount);
+    contextButton.hidden = !context;
+    if (context) {
+      contextButton.textContent = context.name;
+      contextButton.title = context.name + " · " + formatMeso(context.amount);
+      contextButton.setAttribute("aria-label", context.name + " 보스 모아 보기");
+    }
     const artwork = node.createImage?.();
     image.hidden = !artwork;
     if (artwork) image.replaceChildren(artwork);
     else image.replaceChildren();
 
     children.hidden = !group;
-    children.classList.toggle("tile-leaves", Boolean(node.children?.[0]?.raid));
+    children.classList.toggle("tile-leaves", packsParties || Boolean(node.children?.[0]?.raid));
     const detail = describe(entry.path).replaceAll("\n", ", ");
     label.setAttribute("aria-label", detail + ", " + (node.actionLabel ?? "그룹 확대"));
     if (checkable) {
@@ -207,6 +219,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     scope.title.textContent = cycle?.name ?? "";
     scope.stage.setAttribute("aria-label", cycle ? cycle.name + " 보스 칸" : "보스 칸");
     scope.stage.toggleAttribute("data-zoomed", Boolean(zoom));
+    scope.pane.toggleAttribute("data-monthly-section", cycle?.cycle === "monthly");
     return scope;
   }
 
@@ -221,18 +234,26 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     const mounted = new Set();
     let first;
 
-    function draw(items, parent) {
-      let cursor = parent.firstElementChild;
+    function draw(items, parent, context, cursor = parent.firstElementChild) {
       for (const node of items) {
         const entry = entries.get(node.id) ?? makeEntry(node.id);
         used.add(node.id);
         entries.set(node.id, entry);
-        updateEntry(entry, node);
+        const children = node.children;
+        const packsParties = node.kind === "character" && children?.[0]?.kind === "party";
+        updateEntry(entry, node, context, packsParties);
         if (entry.tile !== cursor) parent.insertBefore(entry.tile, cursor);
         cursor = entry.tile.nextElementSibling;
         first ??= entry.label;
-        if (node.children) draw(node.children, entry.children);
+        if (packsParties) {
+          let nextChild = entry.children.firstElementChild;
+          for (const party of children)
+            nextChild = draw(party.children, entry.children, party, nextChild);
+        } else if (children) {
+          draw(children, entry.children);
+        }
       }
+      return cursor;
     }
 
     periods.forEach(({ cycle, items }, index) => {

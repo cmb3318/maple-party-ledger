@@ -73,7 +73,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     hide();
     layout();
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      surface.animate?.([{opacity: .5}, {opacity: 1}], {duration: 170, easing: "ease-out"});
+      surface.animate?.([{opacity: .64}, {opacity: 1}], {duration: 215, easing: "cubic-bezier(.25,.76,.28,1)"});
     }
     if (focus) nav.querySelector("[aria-current]")?.focus({preventScroll: true});
     onZoomChange?.(getVisibleNodes());
