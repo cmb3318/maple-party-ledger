@@ -8,6 +8,9 @@ export function setupEarningsMotion(card, { reduceMotion }) {
   const doneText = card.querySelector(".earnings-earned .money-number").firstChild;
   const plannedText = card.querySelector(".earnings-estimate .money-number").firstChild;
   const progress = card.querySelector("progress");
+  const previewText = card.querySelector(".earnings-preview");
+  const gainText = previewText.querySelector(".earnings-gain");
+  const lossText = previewText.querySelector(".earnings-loss");
   let current;
   let target;
   let frame;
@@ -34,7 +37,7 @@ export function setupEarningsMotion(card, { reduceMotion }) {
     }
   });
 
-  return function update({ done, planned }) {
+  function update({ done, planned }) {
     if (target?.done === done && target.planned === planned) return;
     target = { done, planned, percent: percentage(done, planned) };
     progress.max = planned || 1;
@@ -73,5 +76,26 @@ export function setupEarningsMotion(card, { reduceMotion }) {
       frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
-  };
+  }
+
+  function preview({ gain, loss }) {
+    const planned = target?.planned ?? 0;
+    const active = Boolean(planned && (gain || loss));
+    card.classList.toggle("has-preview", active);
+    card.style.setProperty("--preview-gain", percentage(gain, planned) + "%");
+    card.style.setProperty("--preview-loss", percentage(loss, planned) + "%");
+    previewText.hidden = !active;
+    gainText.hidden = !gain;
+    lossText.hidden = !loss;
+    if (gain) {
+      gainText.textContent = "+" + formatMesoNumber(gain);
+      gainText.setAttribute("aria-label", "격파 시 " + formatMeso(gain) + " 증가");
+    }
+    if (loss) {
+      lossText.textContent = "−" + formatMesoNumber(loss);
+      lossText.setAttribute("aria-label", "미격파 시 " + formatMeso(loss) + " 감소");
+    }
+  }
+
+  return { update, preview };
 }

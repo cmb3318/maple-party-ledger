@@ -38,7 +38,8 @@ export function setupRecords({
       await update(
         (state, now) => {
           if (!shouldApply()) return;
-          for (const entry of entries) {
+          const pending = typeof entries === "function" ? entries(state, now) : entries;
+          for (const entry of pending) {
             const receipt = recordClear(state, entry, now);
             if (receipt) changed.push(receipt);
           }
@@ -139,6 +140,26 @@ export function setupRecords({
         done: true,
       })),
       (count) => "보스 " + count + "개 격파 완료",
+    );
+  }
+
+  function applySelection(raids, action, viewedAt) {
+    const keys = new Set(raids.map(raidKey));
+    const messages = {
+      complete: "격파 완료",
+      reopen: "미격파로 변경",
+      invert: "격파 상태 반전",
+    };
+    return commit(
+      (state, now) => plannedRaids(state, now)
+        .filter((raid) => keys.has(raidKey(raid)))
+        .map((raid) => ({
+          name: raid.character.name,
+          bossId: raid.boss.id,
+          periodKey: period(raid.boss.cycle, viewedAt).key,
+          done: action === "invert" ? !raid.done : action === "complete",
+        })),
+      (count) => "보스 " + count + "개 " + messages[action],
     );
   }
 
@@ -296,5 +317,5 @@ export function setupRecords({
       options,
     );
   }
-  return { announce, applyScheduler, complete, open, render, toggle };
+  return { announce, applyScheduler, applySelection, complete, open, render, toggle };
 }

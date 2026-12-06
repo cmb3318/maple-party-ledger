@@ -48,6 +48,7 @@ export function raidTreemap(raids, mode, {
       name: partyName(raid),
       color: raid.squad ? partyColor(raid.squad) : undefined,
       detail: raid.squad?.note,
+      solo: !raid.squad && raid.size === 1,
     });
     const boss = ({ boss: item }) => ({
       key: item.id,
@@ -85,7 +86,7 @@ export function raidTreemap(raids, mode, {
               color: raid.squad ? partyColor(raid.squad) : undefined,
               actionMode,
               actionLabel: actionMode === "edit" ? "보스 설정" : raid.done ? "격파 취소" : "격파 완료",
-              badge: identity.kind === "boss" ? raid.level : undefined,
+              badge: raid.level,
               detail: [
                 raid.character.name, raid.boss.name, raid.level, cycle,
                 partyName(raid), raid.size + "인",

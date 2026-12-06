@@ -30,16 +30,16 @@
       </div>
     </header>
     <main class="shell">
-      <div class="heading">
-        <h1>보스 파티</h1>
-        <div class="tools" data-settings-only hidden>
-          <button id="addSquad">+ 파티 추가</button>
-          <button id="addCharacter" class="primary">+ 캐릭터 추가</button>
-        </div>
-      </div>
       <section class="earnings" aria-label="결정석 수입">
         <div class="earnings-period weekly">
-          <h2>주간</h2>
+          <div class="earnings-preview-fill" aria-hidden="true"></div>
+          <div class="earnings-heading">
+            <h2>주간</h2>
+            <div class="earnings-preview" hidden>
+              <span class="earnings-gain" hidden></span>
+              <span class="earnings-loss" hidden></span>
+            </div>
+          </div>
           <div class="earnings-money">
             <div class="earnings-earned"><strong id="weeklyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
             <span class="earnings-divider">/</span>
@@ -53,7 +53,14 @@
           ></progress>
         </div>
         <div class="earnings-period monthly">
-          <h2>월간</h2>
+          <div class="earnings-preview-fill" aria-hidden="true"></div>
+          <div class="earnings-heading">
+            <h2>월간</h2>
+            <div class="earnings-preview" hidden>
+              <span class="earnings-gain" hidden></span>
+              <span class="earnings-loss" hidden></span>
+            </div>
+          </div>
           <div class="earnings-money">
             <div class="earnings-earned"><strong id="monthlyDone"><span class="money-number">0</span><small class="money-unit"> 메소</small></strong></div>
             <span class="earnings-divider">/</span>
@@ -67,7 +74,6 @@
           ></progress>
         </div>
       </section>
-      <p class="notice" id="cap" hidden></p>
       <div class="toolbar">
         <nav id="modes" aria-label="보기 방식">
           <button data-mode="characters" aria-pressed="true">
@@ -80,7 +86,10 @@
           <button id="openBulk" class="primary" data-settings-only hidden>
             보스 일괄 편집</button
           >
-          <button id="showTreemap" type="button" aria-pressed="false" aria-controls="treemapBoard">비례 영역</button>
+          <div id="boardLayouts" class="layout-switch" role="group" aria-label="보스 배치 방식">
+            <button type="button" data-layout="list" aria-pressed="true" aria-controls="board">리스트 보기</button>
+            <button type="button" data-layout="tiles" aria-pressed="false" aria-controls="tileBoard">칸 보기</button>
+          </div>
           <button id="showPrices">결정석 가격표</button>
           <button id="openSync" type="button" aria-haspopup="dialog">API 키 연동</button>
         </div>
@@ -99,9 +108,14 @@
               설정 모드
             </button>
           </div>
-          <button type="button" id="completeShown" data-check-only disabled>
-            표시된 보스 완료
-          </button>
+          <div class="tools" data-check-only>
+            <button type="button" id="startRaidSelection" aria-pressed="false" aria-controls="raidSelection">다중 선택</button>
+            <button type="button" id="completeShown" disabled>화면에 보이는 모든 보스 완료</button>
+          </div>
+          <div class="tools" data-settings-only hidden>
+            <button id="addSquad">+ 파티 추가</button>
+            <button id="addCharacter" class="primary">+ 캐릭터 추가</button>
+          </div>
         </div>
         <div class="finder-controls">
           <input
@@ -132,11 +146,20 @@
         ></div>
       </section>
       <p id="boardStatus" class="muted" role="status"></p>
-      <div id="board"></div>
-      <div id="treemapBoard" hidden></div>
+      <div id="raidViews">
+        <div id="board"></div>
+        <div id="tileBoard" hidden></div>
+      </div>
       <p class="notice" id="warning" role="alert" hidden></p>
       <footer>
-        <span>메이플가계부 · Data based on NEXON Open API</span>
+        <div class="footer-copy">
+          <span>메이플가계부 · Data based on NEXON Open API</span>
+          <div class="footer-notes">
+            <p>일반 월드 결정 판매 제한은 메이플ID당 주간 90개</p>
+            <p>예상 수입은 선택한 모든 보스의 결정값 합</p>
+            <p id="cap" hidden></p>
+          </div>
+        </div>
         <div class="footer-actions">
           <button id="openSettingsTransfer" type="button" aria-haspopup="dialog">설정 내보내기·불러오기</button>
           <button id="openSiteInfo" type="button" aria-haspopup="dialog">사이트 안내 · 개인정보처리방침</button>
@@ -208,12 +231,12 @@
       hidden
     >
       <span data-selected-count role="status"></span>
-      <button
-        type="button"
-        data-complete-selection
-        class="record-button"
-      ></button>
-      <button type="button" data-cancel-selection>선택 해제</button>
+      <div class="selection-actions">
+        <button type="button" data-selection-action="complete" class="record-button">격파</button>
+        <button type="button" data-selection-action="reopen">미격파</button>
+        <button type="button" data-selection-action="invert">반전</button>
+        <button type="button" data-cancel-selection>선택 취소</button>
+      </div>
     </div>
     <div id="recordToast" class="record-toast" hidden>
       <span id="recordMessage" role="status"></span>

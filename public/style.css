@@ -191,16 +191,6 @@ h3 {
   color: #c1b9d7;
   font-variant-numeric: tabular-nums;
 }
-.heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.7rem;
-  margin: 0.95rem 0 0.65rem;
-}
-h1 {
-  font-size: clamp(1.55rem, 3.5vw, 2.14rem);
-}
 .tools,
 .card-controls {
   display: flex;
@@ -211,6 +201,7 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
+  margin-block-start: 0.65rem;
 }
 .earnings-period,
 .card,
@@ -262,6 +253,54 @@ dialog,
   box-shadow: inset -2px 0 color-mix(in srgb, var(--glow) 62%, var(--well));
   transform: translateX(var(--earnings-offset, -100%));
 }
+.earnings-preview-fill {
+  --earned: calc(100% + var(--earnings-offset, -100%));
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.has-preview .earnings-preview-fill { opacity: 1; }
+.earnings-preview-fill::before,
+.earnings-preview-fill::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  transition: width 160ms ease-out;
+}
+.earnings-preview-fill::before {
+  left: var(--earned);
+  width: min(var(--preview-gain, 0%), calc(100% - var(--earned)));
+  background: color-mix(in srgb, var(--glow) 27%, transparent);
+}
+.earnings-preview-fill::after {
+  right: calc(100% - var(--earned));
+  width: min(var(--preview-loss, 0%), var(--earned));
+  background: repeating-linear-gradient(-45deg, #f9a2ad36 0 5px, #f9a2ad18 5px 10px);
+}
+.earnings-heading,
+.earnings-preview {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.12rem 0.36rem;
+}
+.earnings-heading { justify-content: space-between; }
+.earnings-preview { justify-content: end; }
+.earnings-preview span {
+  padding-inline: 0.27rem;
+  background: color-mix(in srgb, var(--well) 86%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.earnings-preview .earnings-gain { color: var(--glow); }
+.earnings-preview .earnings-loss { color: #ffb3ba; }
+@media (prefers-reduced-motion: reduce) {
+  .earnings-preview-fill,
+  .earnings-preview-fill::before,
+  .earnings-preview-fill::after { transition: none; }
+}
 .earnings-money {
   display: grid;
   grid-template-columns: minmax(0, max-content) auto minmax(0, max-content);
@@ -311,23 +350,30 @@ dialog,
   gap: 0.5rem;
   margin: 0.85rem 0 0.48rem;
 }
-#modes {
+.toolbar > .tools { flex-wrap: wrap; }
+#modes,
+.layout-switch {
   display: flex;
   gap: 0.18rem;
 }
-#modes button {
+#modes button,
+.layout-switch button {
   color: var(--muted);
   background: #181a26;
 }
-#modes button:hover {
+#modes button:hover,
+.layout-switch button:hover {
   color: var(--ink);
   background: var(--surface);
 }
-#modes button[aria-pressed="true"] {
+#modes button[aria-pressed="true"],
+.layout-switch button[aria-pressed="true"],
+#startRaidSelection[aria-pressed="true"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 13%, var(--panel));
 }
-#modes button[aria-pressed="true"]::after {
+#modes button[aria-pressed="true"]::after,
+.layout-switch button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
@@ -856,6 +902,8 @@ footer {
   color: var(--muted);
   align-items: center;
 }
+.footer-copy { display: grid; gap: 0.26rem; }
+.footer-notes { color: var(--muted); font-size: 0.72rem; }
 .footer-actions,
 .utility-links {
   display: flex;
@@ -1410,18 +1458,9 @@ tbody tr:nth-child(even) {
   .mast {
     height: 2.65rem;
   }
-  .heading {
-    margin-top: 0.5rem;
-  }
-  .heading .tools {
-    gap: 0.2rem;
-  }
-  .heading button {
-    font-size: 0.73rem;
-    padding: 0.35rem;
-  }
   .earnings {
     gap: 0.23rem;
+    margin-block-start: 0.46rem;
   }
   .earnings-period {
     padding: 0.38rem 0.45rem 0.58rem;
@@ -1436,7 +1475,9 @@ tbody tr:nth-child(even) {
   .toolbar {
     margin-top: 0.5rem;
   }
-  #modes button {
+  #modes button,
+  .layout-switch button,
+  .board-actions .tools button {
     padding-inline: 0.45rem;
     font-size: 0.78rem;
   }
@@ -2036,7 +2077,7 @@ button.record-row[aria-pressed="true"] {
   filter: brightness(0.94);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .check-row {
+  button[data-raid] {
     transition:
       background-color 0.16s ease,
       color 0.16s ease,
@@ -2057,10 +2098,10 @@ button.record-row[aria-pressed="true"] {
     user-select: none;
   }
 }
-.drag-selecting .check-row:active {
+.drag-selecting button[data-raid]:active {
   transform: none;
 }
-.check-row::before {
+button[data-raid]::before {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -2070,7 +2111,7 @@ button.record-row[aria-pressed="true"] {
   opacity: 0;
   transition: opacity 140ms ease-out;
 }
-.check-row.drag-selected::before {
+button[data-raid].drag-selected::before {
   opacity: 1;
 }
 .raid-selection {
@@ -2079,6 +2120,8 @@ button.record-row[aria-pressed="true"] {
   inset: auto auto 1rem max(1rem, calc((100vw - 101rem) / 2));
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 2rem);
   gap: 0.42rem;
   padding: 0.42rem 0.5rem 0.42rem 0.68rem;
   color: #c6f2e3;
@@ -2086,6 +2129,16 @@ button.record-row[aria-pressed="true"] {
   box-shadow: 0 0.46rem 1.5rem #0008;
   animation: dialog-in 0.16s ease-out both;
   font-size: 0.82rem;
+}
+.selection-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+@media (max-width: 650px) {
+  .raid-selection {
+    inset: auto 0.5rem max(0.5rem, env(safe-area-inset-bottom)) 0.5rem;
+    max-width: none;
+    justify-content: space-between;
+  }
+  .selection-actions button { padding-inline: 0.48rem; }
+  body:has(#raidSelection:not([hidden])) .mobile-dock { display: none; }
 }
 .board-exits {
   position: fixed;
@@ -2203,41 +2256,15 @@ button.record-row[aria-pressed="true"] {
   }
 }
 @media (max-width: 400px) {
+  .earnings-money { grid-template-columns: max-content minmax(0, 1fr); }
+  .earnings-earned { grid-column: 1 / -1; }
   .quick-footer {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "progress complete" "undo sync" "notice notice";
   }
 }
 
-#showTreemap[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
-  color: var(--accent);
-}
-#board[hidden],
-#treemapBoard[hidden],
-main[data-layout="treemap"] #foldCards,
-main[data-layout="treemap"] .drag-hint {
-  display: none;
-}
+main[data-layout="tiles"] #foldCards { display: none; }
 .earnings .money-number {
   word-break: keep-all;
-}
-
-/* View switching is staged by layout-motion.js, not a whole-board fade. */
-.ledger-treemap.layout-motion-active { animation: none; }
-.layout-motion-active .tm-tile, .layout-motion-overlay .tm-tile { transition: none; }
-.layout-motion-overlay {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 12;
-}
-.layout-motion-shell {
-  position: absolute;
-  overflow: hidden;
-  border-radius: .35rem;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--surface);
 }

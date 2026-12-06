@@ -1,8 +1,7 @@
-import { createTreemap } from "./treemap.js";
+import { createTileBoard } from "./treemap.js";
 import { raidTreemap } from "./treemap-data.js";
 import { setupBulk } from "./bulk.js";
 import { setupBoardMotion } from "./board-motion.js";
-import { setupLayoutMotion } from "./layout-motion.js";
 import { setupRaidSelection } from "./raid-selection.js";
 import { setupCardOrder } from "./card-order.js";
 import { bossIcon, portrait } from "./raid-images.js";
@@ -61,16 +60,16 @@ function load() {
 }
 let state = load();
 let mode = "characters";
-let proportional = false;
-let shownTreemapRaids = [];
+let layout = "list";
+let shownTileRaids = [];
 let interaction = "check";
 let busy = false;
 const soloKey = "solo";
 const folded = new Set([soloKey]);
 const boardCards = new Map();
 const board = $("board");
-const treemapBoard = $("treemapBoard");
-const treemap = createTreemap(treemapBoard, {
+const tileBoard = $("tileBoard");
+const tiles = createTileBoard(tileBoard, {
   formatMeso,
   onToggleBoss(node) {
     if (!node.raid) return;
@@ -79,12 +78,23 @@ const treemap = createTreemap(treemapBoard, {
     else records.toggle(raid, !raid.done, period(raid.boss.cycle, selectionTime).key);
   },
   onZoomChange(nodes) {
-    shownTreemapRaids = treemapRaids(nodes);
-    refreshBoardActions(selectionTime, new Map());
+    selection.interrupt();
+    shownTileRaids = tileRaids(nodes);
+    refreshBoardActions(selectionTime);
   },
 });
-function treemapRaids(nodes) {
-  return nodes.flatMap((node) => node.raid ? [node.raid] : treemapRaids(node.children ?? []));
+function tileRaids(nodes) {
+  return nodes.flatMap((node) => node.raid ? [node.raid] : tileRaids(node.children ?? []));
+}
+function tileOrder(raids) {
+  if (mode === "characters") return raids;
+  if (mode === "bosses") {
+    const order = new Map(bossViewOrder(state).map((boss, index) => [boss.id, index]));
+    return [...raids].sort((a, b) => order.get(a.boss.id) - order.get(b.boss.id));
+  }
+  const order = new Map(state.squads.map((squad, index) => [squad.id, index]));
+  const rank = (raid) => order.get(raid.squad?.id) ?? order.size + Number(raid.size === 1);
+  return [...raids].sort((a, b) => rank(a) - rank(b));
 }
 const undoActions = [];
 let undoing = false;
@@ -110,12 +120,16 @@ const cardOrder = setupCardOrder(board, (id, targetId) =>
   changeCardOrder(mode, id, targetId),
 );
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const layoutMotion = setupLayoutMotion(board, treemapBoard, reduceMotion);
-const boardMotion = setupBoardMotion(board);
+const raidViews = $("raidViews");
+const boardMotion = setupBoardMotion(raidViews);
 let selectionTime;
-const selection = setupRaidSelection(board, $("raidSelection"), (raids) =>
-  records.complete(raids, selectionTime),
-);
+const selection = setupRaidSelection(raidViews, $("raidSelection"), $("startRaidSelection"), {
+  apply: (raids, action) => records.applySelection(raids, action, selectionTime),
+  preview: ({ weekly, monthly }) => {
+    earningsMotion.weekly.preview(weekly);
+    earningsMotion.monthly.preview(monthly);
+  },
+});
 const selectedParties = new Set();
 
 let lastPeriod = "";
@@ -472,7 +486,6 @@ function collapsible(
   }
   if (actions?.childElementCount) header.append(actions);
   card.dataset.cardKey = key;
-  card.dataset.mapMotionName = name;
   card.dataset.motionKey = "card-" + key;
   card.append(header, body);
 
@@ -746,9 +759,7 @@ function render({
   animateVisibility = false,
   justCleared = false,
   morphControls = false,
-  layoutTransition = false,
 } = {}) {
-  layoutMotion.finish();
   cardOrder.reset();
   selection.interrupt();
   const previous = boardMotion.capture(
@@ -782,23 +793,16 @@ function render({
     " 목 – " +
     dateFormat.format(range.end - 1) +
     " 수";
-  showEarnings("weekly", weekly);
-  showEarnings("monthly", monthly);
+  earningsMotion.weekly.update(weekly);
+  earningsMotion.monthly.update(monthly);
   const over = state.parties.filter(
     (character) =>
       raids.filter(
         (raid) => raid.character === character && raid.boss.cycle === "weekly",
       ).length > 12,
   );
-  const notices = [];
-  if (over.length)
-    notices.push("주간 격파 한도(12종)를 넘긴 캐릭터 " + over.length + "명.");
-  if (weekly.count + monthly.count > 90)
-    notices.push("일반 월드는 메이플ID당 주간 90개까지 판매할 수 있어요.");
-  $("cap").hidden = !notices.length;
-  $("cap").textContent = notices.length
-    ? notices.join(" ") + " 예상 수입은 선택한 보스 합계예요."
-    : "";
+  $("cap").hidden = !over.length;
+  $("cap").textContent = over.length ? "주간 격파 한도(12종)를 넘긴 캐릭터 " + over.length + "명" : "";
   for (const control of $("modes").children)
     control.setAttribute("aria-pressed", control.dataset.mode === mode);
   document.querySelector("main").dataset.mode = mode;
@@ -834,17 +838,18 @@ function render({
   const separateMonthly = $("separateMonthly").checked;
   board.className = separateMonthly ? "cycle-separated-board" : boardClasses[mode];
   board.replaceChildren();
-  const showMap = proportional && visible.length > 0;
-  document.querySelector("main").dataset.layout = showMap ? "treemap" : "list";
-  $("showTreemap").setAttribute("aria-pressed", String(proportional));
-  treemapBoard.hidden = !showMap;
-  board.hidden = showMap;
-  if (showMap) {
-    treemap.render(raidTreemap(visible, mode, {
+  const showTiles = layout === "tiles" && visible.length > 0;
+  document.querySelector("main").dataset.layout = showTiles ? "tiles" : "list";
+  for (const control of $("boardLayouts").children)
+    control.setAttribute("aria-pressed", String(control.dataset.layout === layout));
+  tileBoard.hidden = !showTiles;
+  board.hidden = showTiles;
+  if (showTiles) {
+    tiles.render(raidTreemap(tileOrder(visible), mode, {
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
       actionMode: interaction === "settings" ? "edit" : "check", separateMonthly,
-    }), { sync: layoutTransition });
-    shownTreemapRaids = treemapRaids(treemap.getVisibleNodes());
+    }));
+    shownTileRaids = tileRaids(tiles.getVisibleNodes());
   } else if (separateMonthly) {
     const weeklyRaids = visible.filter((raid) => raid.boss.cycle !== "monthly");
     const monthlyRaids = visible.filter((raid) => raid.boss.cycle === "monthly");
@@ -871,7 +876,7 @@ function render({
   } else {
     appendListCards(board, visible, now, { terms, hideDone, filtering });
   }
-  if (!showMap && !board.children.length) {
+  if (!showTiles && !board.children.length) {
     const box = el("div", "", "empty-state");
     box.dataset.motionKey = "empty";
     if (filtering) {
@@ -925,25 +930,22 @@ function render({
     }
     board.append(box);
   }
-  if (!showMap && interaction === "check" && !hideDone) markClearedScopes(raids, separateMonthly);
+  if (!showTiles && interaction === "check" && !hideDone) markClearedScopes(raids, separateMonthly);
   refreshBoardActions(now, new Map(
-    !showMap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
+    interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
   scheduleReset(range, month);
   records.render(raids, now);
   analytics.render(now);
   if (focus)
-    document
+    (showTiles ? tileBoard : board)
       .querySelector('[data-focus="' + CSS.escape(focus) + '"]')
       ?.focus({ preventScroll: true });
 }
-function showEarnings(cycle, { planned, done }) {
-  earningsMotion[cycle]({ planned, done });
-}
 function refreshBoardActions(now, selectable) {
   selection.refresh(selectable);
-  const shown = !treemapBoard.hidden ? shownTreemapRaids :
+  const shown = !tileBoard.hidden ? shownTileRaids :
     [...boardCards].flatMap(([key, card]) => folded.has(key) ? [] : card.raids);
   const complete = $("completeShown");
   complete.disabled = shown.every((raid) => raid.done);
@@ -1243,27 +1245,25 @@ function renderPrices() {
 }
 $("addCharacter").onclick = () => openCharacter();
 $("addSquad").onclick = () => openSquad();
-$("showTreemap").onclick = () => {
-  const outgoing = proportional ? layoutMotion.captureExit() : null;
-  proportional = !proportional;
-  selection.reset();
-  if (proportional) treemap.resetZoom();
-  render({ layoutTransition: true });
-  if (proportional) layoutMotion.enter();
-  else layoutMotion.exit(outgoing);
+$("boardLayouts").onclick = (event) => {
+  const next = event.target.closest("[data-layout]")?.dataset.layout;
+  if (!next || next === layout) return;
+  layout = next;
+  tiles.resetZoom();
+  render({ animateVisibility: true });
 };
 $("showPrices").onclick = () => $("pricesDialog").showModal();
 $("boardSearch").oninput = () => render({ animateVisibility: true });
 $("hideDone").onchange = () => render({ animateVisibility: true });
 $("separateMonthly").onchange = () => {
-  if (proportional) treemap.resetZoom();
+  tiles.resetZoom();
   render({ animateVisibility: true });
 };
 $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode) return;
   mode = next;
-  if (proportional) treemap.resetZoom();
+  tiles.resetZoom();
   render({ animateVisibility: true });
 };
 function setInteraction(next) {

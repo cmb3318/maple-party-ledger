@@ -1,8 +1,25 @@
-export function setupRaidSelection(board, dock, complete) {
+export function summarizeRaidSelection(raids) {
+  const summary = {
+    pending: 0,
+    cleared: 0,
+    weekly: { gain: 0, loss: 0 },
+    monthly: { gain: 0, loss: 0 },
+  };
+  for (const { boss, done, value } of raids) {
+    summary[done ? "cleared" : "pending"] += 1;
+    summary[boss.cycle][done ? "loss" : "gain"] += value;
+  }
+  return summary;
+}
+
+const selectableRow = "button[data-raid]";
+const unavailableRow = "[hidden], [inert]";
+
+export function setupRaidSelection(board, dock, open, { apply, preview }) {
   const desktop = matchMedia(
     "(min-width: 651px) and (any-pointer: fine) and (any-hover: hover)",
   );
-  const action = dock.querySelector("[data-complete-selection]");
+  const actions = [...dock.querySelectorAll("[data-selection-action]")];
   const cancel = dock.querySelector("[data-cancel-selection]");
   const bounds = dock.querySelector("[data-selected-count]");
   let gesture;
@@ -17,25 +34,33 @@ export function setupRaidSelection(board, dock, complete) {
     for (const row of rows) {
       const marked = selected.has(row.dataset.raid);
       row.classList.toggle("drag-selected", marked);
-      if (marked) row.setAttribute("aria-description", "일괄 격파 대상으로 선택됨");
+      if (marked) row.setAttribute("aria-description", "일괄 처리 대상으로 선택됨");
       else row.removeAttribute("aria-description");
     }
   }
   function syncDock() {
-    const remaining = [...selected].filter((key) => !available.get(key).done).length;
+    const summary = summarizeRaidSelection(committing ? [] : [...selected].map((key) => available.get(key)));
     const visible = new Set(
-      rows.filter((row) => !row.closest("[hidden], [inert]")).map((row) => row.dataset.raid),
+      rows.filter((row) => !row.closest(unavailableRow)).map((row) => row.dataset.raid),
     );
     const hidden = [...selected].filter((key) => !visible.has(key)).length;
     bounds.textContent = selected.size + "개 선택" +
       (hidden ? " · 숨겨진 보스 " + hidden + "개" : "");
-    action.textContent = selected.size && !remaining ? "모두 격파됨" : remaining + "개 격파";
-    action.disabled = committing || !remaining;
+    const counts = { complete: summary.pending, reopen: summary.cleared, invert: selected.size };
+    for (const action of actions) {
+      const count = counts[action.dataset.selectionAction];
+      action.disabled = committing || !count;
+      action.title = count ? "보스 " + count + "개 " + action.textContent : "";
+    }
+    cancel.disabled = committing;
+    open.disabled = committing || !visible.size && !selecting;
+    open.setAttribute("aria-pressed", String(selecting));
     dock.hidden = !selecting;
+    preview(summary);
   }
   function refresh(raids = available) {
     available = raids;
-    rows = [...board.querySelectorAll(".check-row")];
+    rows = [...board.querySelectorAll(selectableRow)];
     selected = new Set([...selected].filter((key) => available.has(key)));
     paint();
     syncDock();
@@ -59,16 +84,18 @@ export function setupRaidSelection(board, dock, complete) {
   function interrupt() {
     if (!gesture) return;
     selected = gesture.base;
+    selecting = gesture.wasSelecting;
     release();
     paint();
     syncDock();
   }
   function cancelSelection() {
     const first = rows.find((row) =>
-      selected.has(row.dataset.raid) && !row.closest("[hidden], [inert]"),
+      selected.has(row.dataset.raid) && !row.closest(unavailableRow),
     );
+    const focusDock = dock.contains(document.activeElement);
     reset();
-    first?.focus({ preventScroll: true });
+    (first ?? (focusDock ? open : null))?.focus({ preventScroll: true });
   }
   function updateRange() {
     const { startX, startY, x, y, rows, base } = gesture;
@@ -82,16 +109,19 @@ export function setupRaidSelection(board, dock, complete) {
     const right = Math.max(startX, endX);
     const top = Math.min(startY, endY);
     const bottom = Math.max(startY, endY);
-    selected = new Set(base);
+    const next = new Set(base);
     for (const row of rows) {
       const rect = row.getBoundingClientRect();
       if (
         rect.width && rect.height &&
         rect.right + scrollX >= left && rect.left + scrollX <= right &&
         rect.bottom + scrollY >= top && rect.top + scrollY <= bottom
-      ) selected.add(row.dataset.raid);
+      ) next.add(row.dataset.raid);
     }
+    if (next.size === selected.size && [...next].every((key) => selected.has(key))) return;
+    selected = next;
     paint();
+    syncDock();
   }
   function track() {
     if (!gesture?.dragging) return;
@@ -112,18 +142,19 @@ export function setupRaidSelection(board, dock, complete) {
     suppressClick = false;
     if (committing || !desktop.matches || event.pointerType !== "mouse" || event.button !== 0)
       return;
-    const row = event.target.closest(".check-row");
-    if (!row || row.closest("[hidden], [inert], .fold-motion")) return;
+    const row = event.target.closest(selectableRow);
+    if (!row || row.closest(unavailableRow + ", .fold-motion") || !available.has(row.dataset.raid)) return;
     interrupt();
     gesture = {
       base: new Set(selected),
+      wasSelecting: selecting,
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       startX: event.clientX + window.scrollX,
       startY: event.clientY + window.scrollY,
       rows: rows.filter(
-        (item) => !item.closest("[hidden], [inert], .fold-motion"),
+        (item) => !item.closest(unavailableRow + ", .fold-motion") && available.has(item.dataset.raid),
       ),
     };
   });
@@ -139,8 +170,8 @@ export function setupRaidSelection(board, dock, complete) {
         event.stopImmediatePropagation();
         return;
       }
-      const row = event.target.closest(".check-row");
-      if (!selecting || !row || !available.has(row.dataset.raid)) return;
+      const row = event.target.closest(selectableRow);
+      if (!selecting || !row || row.closest(unavailableRow) || !available.has(row.dataset.raid)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!committing) {
@@ -169,6 +200,7 @@ export function setupRaidSelection(board, dock, complete) {
     )
       return;
     gesture.dragging = true;
+    selecting = true;
     suppressClick = true;
     board.setPointerCapture(event.pointerId);
     board.classList.add("drag-selecting");
@@ -180,7 +212,7 @@ export function setupRaidSelection(board, dock, complete) {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
       updateRange();
-      if (selected.size) selecting = true;
+      if (!selected.size) selecting = gesture.wasSelecting;
       syncDock();
     }
     release();
@@ -190,24 +222,31 @@ export function setupRaidSelection(board, dock, complete) {
   });
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !event.defaultPrevented &&
-        !document.querySelector("dialog[open]") && (gesture || selecting))
+        !document.querySelector("dialog[open]") && !committing && (gesture || selecting)) {
+      event.preventDefault();
       cancelSelection();
-  });
+    }
+  }, true);
   window.addEventListener("blur", interrupt);
   desktop.addEventListener("change", interrupt);
-  action.onclick = async () => {
-    if (committing) return;
-    const batch = [...selected];
-    committing = true;
-    syncDock();
-    try {
-      if (await complete(batch.map((key) => available.get(key)))) {
-        for (const key of batch) selected.delete(key);
-        selecting = false;
-        paint();
+  for (const action of actions) {
+    action.onclick = async () => {
+      if (committing || !selected.size) return;
+      const batch = [...selected].map((key) => available.get(key));
+      committing = true;
+      syncDock();
+      try {
+        if (await apply(batch, action.dataset.selectionAction)) reset();
+      } finally {
+        committing = false;
+        syncDock();
       }
-    } finally {
-      committing = false;
+    };
+  }
+  open.onclick = () => {
+    if (selecting) cancelSelection();
+    else {
+      selecting = true;
       syncDock();
     }
   };
