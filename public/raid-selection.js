@@ -98,7 +98,7 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
     (first ?? (focusDock ? open : null))?.focus({ preventScroll: true });
   }
   function updateRange() {
-    const { startX, startY, x, y, rows, base } = gesture;
+    const { startX, startY, x, y, rows, base, deselect } = gesture;
     const { scrollX, scrollY } = window;
     const endX = x + scrollX;
     const endY = y + scrollY;
@@ -116,7 +116,10 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
         rect.width && rect.height &&
         rect.right + scrollX >= left && rect.left + scrollX <= right &&
         rect.bottom + scrollY >= top && rect.top + scrollY <= bottom
-      ) next.add(row.dataset.raid);
+      ) {
+        if (deselect) next.delete(row.dataset.raid);
+        else next.add(row.dataset.raid);
+      }
     }
     if (next.size === selected.size && [...next].every((key) => selected.has(key))) return;
     selected = next;
@@ -147,6 +150,7 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
     interrupt();
     gesture = {
       base: new Set(selected),
+      deselect: selected.has(row.dataset.raid),
       wasSelecting: selecting,
       id: event.pointerId,
       x: event.clientX,
