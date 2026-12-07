@@ -284,18 +284,42 @@ const earningsMotion = {
 };
 const earningsDock = document.querySelector(".earnings");
 const earningsHeader = document.querySelector(".top");
+const earningsStack = earningsDock.parentElement;
+let expandedGaugeHeight = 0;
+let compactGaugeHeight = 0;
+let gaugeGap = 0;
+let gaugeFrame = null;
 function measureEarningsHeader() {
-  earningsDock.style.setProperty("--mast-height", earningsHeader.getBoundingClientRect().height + "px");
+  const headerHeight = earningsHeader.getBoundingClientRect().height;
+  earningsDock.classList.remove("is-compact");
+  earningsDock.style.removeProperty("--gauge-height");
+  earningsDock.style.removeProperty("--gauge-gap");
+  gaugeGap = parseFloat(getComputedStyle(earningsDock).marginBlockStart);
+  expandedGaugeHeight = Math.ceil(earningsDock.getBoundingClientRect().height) + 8;
+  compactGaugeHeight = headerHeight - 5.44;
+  earningsStack.style.setProperty("--mast-height", headerHeight + "px");
+  earningsStack.style.setProperty("--gauge-reserve", expandedGaugeHeight + gaugeGap + "px");
+  document.documentElement.style.setProperty("--ledger-scroll-padding", headerHeight + compactGaugeHeight + 6 + "px");
+  updateEarningsDock();
 }
 function updateEarningsDock() {
-  const compact = earningsDock.classList.contains("is-compact");
-  earningsDock.classList.toggle("is-compact", window.scrollY > (compact ? 24 : 72));
+  const progress = Math.min(1, Math.max(0, window.scrollY / 64));
+  earningsDock.classList.toggle("is-compact", progress >= 0.4);
+  earningsDock.style.setProperty("--gauge-height",
+    (expandedGaugeHeight + (compactGaugeHeight - expandedGaugeHeight) * progress) + "px");
+  earningsDock.style.setProperty("--gauge-gap", gaugeGap * (1 - progress) + "px");
 }
-window.addEventListener("scroll", updateEarningsDock, { passive: true });
-window.addEventListener("pageshow", updateEarningsDock);
+window.addEventListener("scroll", () => {
+  if (gaugeFrame !== null) return;
+  gaugeFrame = requestAnimationFrame(() => {
+    gaugeFrame = null;
+    updateEarningsDock();
+  });
+}, { passive: true });
+window.addEventListener("pageshow", measureEarningsHeader);
 measureEarningsHeader();
 if (typeof ResizeObserver === "function") new ResizeObserver(measureEarningsHeader).observe(earningsHeader);
-updateEarningsDock();
+document.fonts?.ready.then(measureEarningsHeader);
 const meso = (n) => number.format(n) + " 메소";
 const raidKey = ({ character, boss }) => character.name + "-" + boss.id;
 const cycleName = (cycle) => (cycle === "monthly" ? "월간" : "주간");
@@ -1445,7 +1469,7 @@ $("openBulk").onclick = () => {
 };
 renderPrices();
 render();
-checkpointHistory();
+checkpointHistory().then(measureEarningsHeader);
 function openRecordLink() {
   if (location.hash !== "#record") return;
   setInteraction("check");

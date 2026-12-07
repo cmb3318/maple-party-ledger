@@ -167,13 +167,18 @@ h3 {
 }
 .top {
   background: #171925;
+  pointer-events: auto;
 }
 .top-stack {
   position: sticky;
   top: 0;
   z-index: 13;
   display: flow-root;
+  block-size: calc(var(--mast-height, 3rem) + var(--gauge-reserve, 7rem));
+  pointer-events: none;
+  overflow-anchor: none;
 }
+:root { scroll-padding-top: var(--ledger-scroll-padding, 6rem); }
 .mast {
   height: 3rem;
   display: flex;
@@ -204,14 +209,16 @@ h3 {
   gap: 0.34rem;
 }
 .earnings {
+  position: absolute;
+  inset: var(--mast-height, 3rem) 0 auto;
+  height: var(--gauge-height, auto);
+  pointer-events: auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
-  margin-block-start: 0.65rem;
-  transition: margin-block-start 210ms ease-out;
+  margin-block-start: var(--gauge-gap, 0.65rem);
 }
 .earnings.is-compact {
-  margin-block-start: 0;
   box-shadow: 0 0.35rem 0.75rem #0a0b14b5;
 }
 .earnings-period,
@@ -1471,7 +1478,7 @@ tbody tr:nth-child(even) {
   }
   .earnings {
     gap: 0.23rem;
-    margin-block-start: 0.46rem;
+    margin-block-start: var(--gauge-gap, 0.46rem);
   }
   .earnings-period {
     padding: 0.38rem 0.45rem 0.58rem;
@@ -2277,16 +2284,11 @@ main[data-layout="treemap"] #startRaidSelection { display: none; }
   word-break: keep-all;
 }
 .earnings-period {
-  height: auto;
-  interpolate-size: allow-keywords;
-  transition: height 210ms ease-out, padding 210ms ease-out, gap 210ms ease-out;
-}
-.earnings h2, .earnings .money-number, .earnings strong {
-  transition: font-size 210ms ease-out;
+  min-height: 0;
+  align-content: center;
 }
 .earnings.is-compact .earnings-period {
   container: compact-earnings / inline-size;
-  height: calc(var(--mast-height, 3rem) - 0.34rem);
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
   align-items: center;
@@ -2358,10 +2360,6 @@ main[data-layout="treemap"] #startRaidSelection { display: none; }
     text-align: right;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .earnings, .earnings-period, .earnings h2, .earnings .money-number, .earnings strong { transition: none; }
-}
-
 /* Proportion view transitions keep the original geometry and layer. */
 .ledger-treemap.layout-motion-active { animation: none; }
 .layout-motion-active .tm-tile, .layout-motion-overlay .tm-tile { transition: none; }
