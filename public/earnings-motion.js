@@ -90,10 +90,12 @@ export function setupEarningsMotion(card, { reduceMotion }) {
     if (gain) {
       gainText.textContent = "+" + formatMesoNumber(gain);
       gainText.setAttribute("aria-label", "격파 시 " + formatMeso(gain) + " 증가");
+      gainText.title = gainText.getAttribute("aria-label");
     }
     if (loss) {
       lossText.textContent = "−" + formatMesoNumber(loss);
       lossText.setAttribute("aria-label", "미격파 시 " + formatMeso(loss) + " 감소");
+      lossText.title = lossText.getAttribute("aria-label");
     }
   }
 

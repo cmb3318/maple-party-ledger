@@ -16,22 +16,22 @@
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <header class="top">
-      <div class="shell mast">
-        <a class="brand" href="/">메이플가계부</a>
-        <div class="mast-actions">
-          <span id="week" class="muted week-label"></span>
-          <button id="openHistory" class="record-button" type="button">
-            기록/분석
-          </button>
-          <a id="mastNexonLogin" class="nexon-login mast-nexon-login" href="/api/nexon/login?flow=sync" hidden>
-            <img src="/nexon-login-narrow-ko.png" alt="넥슨ID로 로그인" width="166" height="53" />
-          </a>
+    <div class="top-stack">
+      <header class="top">
+        <div class="shell mast">
+          <a class="brand" href="/">메이플가계부</a>
+          <div class="mast-actions">
+            <span id="week" class="muted week-label"></span>
+            <button id="openHistory" class="record-button" type="button">
+              기록/분석
+            </button>
+            <a id="mastNexonLogin" class="nexon-login mast-nexon-login" href="/api/nexon/login?flow=sync" hidden>
+              <img src="/nexon-login-narrow-ko.png" alt="넥슨ID로 로그인" width="166" height="53" />
+            </a>
+          </div>
         </div>
-      </div>
-    </header>
-    <main class="shell">
-      <section class="earnings" aria-label="결정석 수입">
+      </header>
+      <section class="shell earnings" aria-label="결정석 수입">
         <div class="earnings-period weekly">
           <div class="earnings-preview-fill" aria-hidden="true"></div>
           <div class="earnings-heading">
@@ -75,6 +75,8 @@
           ></progress>
         </div>
       </section>
+    </div>
+    <main class="shell">
       <div class="toolbar">
         <nav id="modes" aria-label="보기 방식">
           <button data-mode="characters" aria-pressed="true">

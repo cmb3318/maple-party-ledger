@@ -168,6 +168,12 @@ h3 {
 .top {
   background: #171925;
 }
+.top-stack {
+  position: sticky;
+  top: 0;
+  z-index: 13;
+  display: flow-root;
+}
 .mast {
   height: 3rem;
   display: flex;
@@ -198,15 +204,14 @@ h3 {
   gap: 0.34rem;
 }
 .earnings {
-  position: sticky;
-  top: 0;
-  z-index: 13;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
   margin-block-start: 0.65rem;
+  transition: margin-block-start 210ms ease-out;
 }
 .earnings.is-compact {
+  margin-block-start: 0;
   box-shadow: 0 0.35rem 0.75rem #0a0b14b5;
 }
 .earnings-period,
@@ -1588,12 +1593,6 @@ tbody tr:nth-child(even) {
   }
 }
 
-/* Keep the record action close even when a full roster is open. */
-.top {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-}
 .mast-actions {
   display: flex;
   align-items: center;
@@ -2278,24 +2277,89 @@ main[data-layout="treemap"] #startRaidSelection { display: none; }
   word-break: keep-all;
 }
 .earnings-period {
-  transition: padding 210ms ease-out, gap 210ms ease-out;
+  height: auto;
+  interpolate-size: allow-keywords;
+  transition: height 210ms ease-out, padding 210ms ease-out, gap 210ms ease-out;
 }
 .earnings h2, .earnings .money-number, .earnings strong {
   transition: font-size 210ms ease-out;
 }
 .earnings.is-compact .earnings-period {
-  gap: 0.03rem;
-  padding-block: 0.16rem 0.22rem;
+  container: compact-earnings / inline-size;
+  height: calc(var(--mast-height, 3rem) - 0.34rem);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.2rem;
+  padding-block: 0.1rem;
 }
-.earnings.is-compact h2 { font-size: 0.8rem; }
-.earnings.is-compact .earnings-earned strong { font-size: clamp(0.8rem, 1.65vw, 1.08rem); }
-.earnings.is-compact .earnings-estimate strong { font-size: clamp(0.71rem, 1.15vw, 0.9rem); }
+.earnings.is-compact .earnings-heading {
+  grid-area: 1 / 2;
+  align-items: flex-end;
+  flex-flow: column nowrap;
+  gap: 0.06rem;
+}
+.earnings.is-compact h2 { font-size: 0.82rem; line-height: 1; }
+.earnings.is-compact .earnings-preview {
+  max-inline-size: clamp(1.65rem, 8vw, 9rem);
+  flex-wrap: nowrap;
+  gap: 0.1rem;
+}
+.earnings.is-compact .earnings-preview span {
+  min-width: 0;
+  padding-inline: 0.12rem;
+  font-size: 0.61rem;
+  line-height: 1.14;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.earnings.is-compact .earnings-money {
+  grid-area: 1 / 1;
+  container-type: inline-size;
+}
+.earnings.is-compact strong {
+  line-height: 1.05;
+  white-space: nowrap;
+}
+@container compact-earnings (max-width: 27rem) {
+  .earnings.is-compact .earnings-money {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.18rem;
+    row-gap: 0.08rem;
+  }
+  .earnings.is-compact .earnings-earned { grid-column: 1 / -1; }
+  .earnings.is-compact strong { line-height: 1; }
+}
+@media (min-width: 651px) {
+  @container compact-earnings (max-width: 27rem) {
+    .earnings.is-compact .earnings-earned strong { font-size: min(1.22rem, 2.35vw); }
+    .earnings.is-compact .earnings-estimate strong { font-size: clamp(0.77rem, 1.55vw, 0.9rem); }
+  }
+}
 @media (max-width: 650px) {
-  .earnings.is-compact .earnings-earned .money-number,
-  .earnings.is-compact .earnings-estimate .money-number { font-size: inherit; }
+  .earnings.is-compact .earnings-period { padding-inline: 0.32rem; }
+  .earnings.is-compact .earnings-earned .money-number {
+    font-size: min(clamp(0.8rem, 3.5vw, 1.05rem), 10.2cqi);
+  }
+  .earnings.is-compact .earnings-estimate .money-number {
+    font-size: min(clamp(0.72rem, 3.2vw, 0.95rem), 9cqi);
+  }
+}
+@media (max-width: 400px) {
+  .earnings.is-compact .earnings-divider,
+  .earnings.is-compact .money-unit { display: none; }
+  .earnings.is-compact h2::after {
+    content: "메소";
+    display: block;
+    margin-block-start: 0.1rem;
+    color: var(--muted);
+    font: 0.57rem var(--font-ui);
+    text-align: right;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .earnings-period, .earnings h2, .earnings .money-number, .earnings strong { transition: none; }
+  .earnings, .earnings-period, .earnings h2, .earnings .money-number, .earnings strong { transition: none; }
 }
 
 /* Proportion view transitions keep the original geometry and layer. */

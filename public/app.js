@@ -283,12 +283,18 @@ const earningsMotion = {
   monthly: setupEarningsMotion($("monthlyProgress").parentElement, { reduceMotion }),
 };
 const earningsDock = document.querySelector(".earnings");
+const earningsHeader = document.querySelector(".top");
+function measureEarningsHeader() {
+  earningsDock.style.setProperty("--mast-height", earningsHeader.getBoundingClientRect().height + "px");
+}
 function updateEarningsDock() {
   const compact = earningsDock.classList.contains("is-compact");
   earningsDock.classList.toggle("is-compact", window.scrollY > (compact ? 24 : 72));
 }
 window.addEventListener("scroll", updateEarningsDock, { passive: true });
 window.addEventListener("pageshow", updateEarningsDock);
+measureEarningsHeader();
+if (typeof ResizeObserver === "function") new ResizeObserver(measureEarningsHeader).observe(earningsHeader);
 updateEarningsDock();
 const meso = (n) => number.format(n) + " 메소";
 const raidKey = ({ character, boss }) => character.name + "-" + boss.id;
