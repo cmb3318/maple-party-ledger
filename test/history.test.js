@@ -40,6 +40,54 @@ test("last pre-midnight snapshot remains intact after a closed-browser gap", () 
   assert.deepEqual(historyPeriods(reloaded, "monthly", 0, later).map((month) => month.rows[0].done), [true, false]);
 });
 
+test("daily snapshots preserve each day's last clears with timing and source across Korean midnight", async () => {
+  const state = fixture();
+  const midnight = at("2026-11-21T00:00:00");
+  state.history = { version: 1, weekly: {}, monthly: {} };
+  captureHistory(state, midnight - 1000);
+  const receipt = clear(state, "lotus", "weekly", midnight - 1);
+  captureHistory(state, midnight - 1);
+  captureHistory(state, midnight);
+  assert.equal(period("daily", midnight - 1).end, midnight);
+  assert.equal(period("daily", midnight).start, midnight);
+  const [yesterday, today] = historyPeriods(state, "daily", 2, midnight);
+  assert.equal(yesterday.key, "2026-11-20");
+  assert.equal(yesterday.status, "saved");
+  assert.equal(yesterday.rows[0].recordedAt, midnight - 1);
+  assert.equal(yesterday.rows[0].source, "manual");
+  assert.deepEqual(today.rows, []);
+
+  recordClear(state, {
+    name: receipt.name, bossId: "blackmage", periodKey: period("monthly", midnight).key,
+    done: true, source: "nexon",
+  }, midnight + 1000);
+  captureHistory(state, midnight + 1000);
+  const next = midnight + 2 * 86400000;
+  captureHistory(state, next);
+  const saved = historyPeriods(state, "daily", 4, next);
+  assert.deepEqual(saved.map(day => day.status), ["saved", "saved", "missing", "current"]);
+  assert.deepEqual(saved.map(day => day.rows.map(row => row.bossId)), [["lotus"], ["blackmage"], [], []]);
+  assert.equal(saved[1].rows[0].source, "nexon");
+  const analysis = historyAnalysis(saved, { grouping: "character", terms: [], groupId: "", missed: false });
+  const book = historyWorkbook(analysis.byPeriod, { cycle: "daily", scope: "전체", missed: false });
+  assert.match(await book.text(), /2026-11-21 00:00:01/);
+});
+
+test("an earlier daily check removed before midnight is omitted from the last snapshot", () => {
+  const state = fixture();
+  const time = end - 60000;
+  clear(state, "lotus", "weekly", time);
+  captureHistory(state, time);
+  recordClear(state, {
+    name: "기록검증", bossId: "lotus", periodKey: period("weekly", time).key, done: false,
+  }, end - 1);
+  captureHistory(state, end - 1);
+  captureHistory(state, end);
+  const [yesterday] = historyPeriods(state, "daily", 2, end);
+  assert.equal(yesterday.status, "saved");
+  assert.deepEqual(yesterday.rows, []);
+});
+
 test("monthly stays cleared across Thursdays and weekly stays cleared across month-end", () => {
   const state = fixture();
   clear(state, "blackmage", "monthly", end - 1);

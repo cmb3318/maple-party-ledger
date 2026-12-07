@@ -1,6 +1,7 @@
 import { fetchSchedulerChanges, schedulerError } from "./scheduler.js";
 
 const storageKey = "maple-party-ledger.scheduler-sync.v1";
+const refreshInterval = 5 * 60 * 1000;
 const defaults = { key: "", enabled: false };
 const validKey = (value) =>
   typeof value === "string" && /^[\x21-\x7E]{1,256}$/.test(value);
@@ -32,6 +33,9 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   let manual;
   let automatic;
   let previews = [];
+  let timer;
+  let nextRefresh = 0;
+  let pageActive = true;
 
   function renderSettings() {
     $("mastNexonLogin").hidden = !openId.available || openId.connected || Boolean(settings.key);
@@ -48,8 +52,19 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
     $("syncNexonConnected").hidden = !openId.connected;
   }
   function stopAutomatic() {
+    clearTimeout(timer);
+    timer = undefined;
+    nextRefresh = 0;
     automatic?.abort();
     automatic = undefined;
+  }
+  function scheduleRefresh() {
+    clearTimeout(timer);
+    nextRefresh = Date.now() + refreshInterval;
+    timer = setTimeout(start, refreshInterval);
+  }
+  function refreshIfDue() {
+    if (pageActive && settings.enabled && Date.now() >= nextRefresh) start();
   }
   function clearPreview() {
     previews = [];
@@ -67,11 +82,12 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   }
   function loadSettings() {
     const next = readSettings();
-    if (next.key === settings.key && next.enabled === settings.enabled) return;
+    if (next.key === settings.key && next.enabled === settings.enabled) return false;
     settings = next;
     stopAutomatic();
     autoStatus.textContent = "";
     renderSettings();
+    return true;
   }
   function store(next) {
     try {
@@ -106,8 +122,10 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   };
   forget.onclick = () => {
     resetManual();
-    if (store({ key: "", enabled: openId.connected && settings.enabled }))
+    if (store({ key: "", enabled: openId.connected && settings.enabled })) {
       status.textContent = "등록한 API 키를 삭제했어요.";
+      if (settings.enabled) start();
+    }
   };
   logout.onclick = async () => {
     logout.disabled = true;
@@ -122,6 +140,7 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
     } finally {
       logout.disabled = false;
       renderSettings();
+      if (settings.enabled) start();
     }
   };
   toggle.onchange = () => {
@@ -135,14 +154,17 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
       resetManual();
       start();
     } else {
-      autoStatus.textContent = "접속 시 자동 갱신을 껐어요.";
+      autoStatus.textContent = "API 기반 갱신을 껐어요.";
     }
   };
 
   async function start() {
     await openId.ready;
+    if (!pageActive || logout.disabled) return;
     loadSettings();
-    if (!settings.enabled || automatic) return;
+    if (!settings.enabled) return;
+    scheduleRefresh();
+    if (manual || automatic) return;
     const byAccount = openId.connected;
     if (!byAccount && !settings.key) {
       autoStatus.textContent = "넥슨에 다시 로그인하면 자동 갱신을 이어갈 수 있어요.";
@@ -158,7 +180,7 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
     const key = settings.key;
     automatic = run;
     renderSettings();
-    autoStatus.textContent = "접속 시 자동 갱신 중이에요…";
+    autoStatus.textContent = "자동 갱신 중이에요…";
     const stillEnabled = () => {
       if (run.signal.aborted) return false;
       const saved = readSettings();
@@ -276,14 +298,20 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   $("openSync").onclick = $("quickSync").onclick = open;
   dialog.addEventListener("close", resetManual);
   window.addEventListener("storage", (event) => {
-    if (event.key === storageKey || event.key === null) loadSettings();
+    if ((event.key === storageKey || event.key === null) && loadSettings() && settings.enabled) start();
+  });
+  window.addEventListener("focus", refreshIfDue);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshIfDue();
   });
   window.addEventListener("pagehide", () => {
+    pageActive = false;
     stopAutomatic();
     resetManual();
   });
   window.addEventListener("pageshow", async (event) => {
     if (event.persisted) {
+      pageActive = true;
       await openId.refresh();
       start();
     }

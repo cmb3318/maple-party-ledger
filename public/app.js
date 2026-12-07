@@ -151,6 +151,7 @@ const selection = setupRaidSelection(raidViews, $("raidSelection"), $("startRaid
 const selectedParties = new Set();
 
 let lastPeriod = "";
+let lastHistoryDay = "";
 let resetTimer;
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
@@ -281,6 +282,14 @@ const earningsMotion = {
   weekly: setupEarningsMotion($("weeklyProgress").parentElement, { reduceMotion }),
   monthly: setupEarningsMotion($("monthlyProgress").parentElement, { reduceMotion }),
 };
+const earningsDock = document.querySelector(".earnings");
+function updateEarningsDock() {
+  const compact = earningsDock.classList.contains("is-compact");
+  earningsDock.classList.toggle("is-compact", window.scrollY > (compact ? 24 : 72));
+}
+window.addEventListener("scroll", updateEarningsDock, { passive: true });
+window.addEventListener("pageshow", updateEarningsDock);
+updateEarningsDock();
 const meso = (n) => number.format(n) + " 메소";
 const raidKey = ({ character, boss }) => character.name + "-" + boss.id;
 const cycleName = (cycle) => (cycle === "monthly" ? "월간" : "주간");
@@ -960,7 +969,7 @@ function render({
     !showTreemap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
-  scheduleReset(range, month);
+  scheduleReset(range, month, period("daily", now));
   records.render(raids, now);
   analytics.render(now);
   if (focus)
@@ -1321,15 +1330,17 @@ function tick() {
   const now = Date.now();
   const weekly = period("weekly", now);
   const monthly = period("monthly", now);
-  if (lastPeriod !== weekly.key + monthly.key) checkpointHistory();
-  else scheduleReset(weekly, monthly);
+  const daily = period("daily", now);
+  if (lastPeriod !== weekly.key + monthly.key || lastHistoryDay !== daily.key) checkpointHistory();
+  else scheduleReset(weekly, monthly, daily);
 }
-function scheduleReset(weekly, monthly) {
+function scheduleReset(weekly, monthly, daily) {
   lastPeriod = weekly.key + monthly.key;
+  lastHistoryDay = daily.key;
   clearTimeout(resetTimer);
   resetTimer = setTimeout(
     tick,
-    Math.max(0, Math.min(weekly.end, monthly.end) - Date.now()),
+    Math.max(0, Math.min(weekly.end, monthly.end, daily.end) - Date.now()),
   );
 }
 window.addEventListener("storage", (event) => {

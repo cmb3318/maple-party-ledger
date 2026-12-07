@@ -9,14 +9,18 @@ const date = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "
 const timestamp = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
 });
+const timeOfDay = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
 const format = new Intl.NumberFormat("ko-KR");
 const meso = (value) => format.format(value) + " 메소";
 const empty = (status) => status === "missing" || status === "partial";
 const month = (item) => Number(item.key.slice(5, 7)) + "월";
-const short = (item, cycle) => cycle === "weekly" ? date.format(item.start) : month(item);
+const cycleLabel = { daily: "일일", weekly: "주간", monthly: "월간" };
+const short = (item, cycle) => cycle === "monthly" ? month(item) : date.format(item.start);
 const length = (item, cycle) => cycle === "weekly"
   ? item.key.slice(0, 4) + "년 " + date.format(item.start) + " – " + date.format(item.end - 1)
-  : item.key.slice(0, 4) + "년 " + month(item);
+  : item.key.slice(0, 4) + "년 " + short(item, cycle);
 
 export function setupHistory({ getState, canSave, openQuick, el, button, bossIcon, difficultyTag }) {
   const dialog = $("historyDialog");
@@ -29,14 +33,33 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
   let display = "cell";
   let model;
   let scrollLatest = true;
+  const heightMotions = new Map();
+  reduced.addEventListener("change", () => {
+    if (!reduced.matches) return;
+    $("historyBody").getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+    heightMotions.clear();
+  });
 
   function fly(panel, distance = 5) {
-    if (reduced.matches || !panel.animate) return;
+    if (!panel.animate) return;
     panel.getAnimations().forEach((animation) => animation.cancel());
+    if (reduced.matches) return;
     panel.animate([
       { transform: "translateY(" + distance + "px)", opacity: 0.58 },
       { transform: "none", opacity: 1 },
-    ], { duration: 205, easing: "cubic-bezier(.22,.7,.3,1)" });
+    ], { duration: 240, easing: "cubic-bezier(.22,.7,.3,1)" });
+  }
+
+  function resizePanel(panel, from) {
+    if (from == null) return;
+    const to = panel.getBoundingClientRect().height;
+    if (Math.abs(from - to) < 1) return;
+    const animation = panel.animate(
+      [{ height: from + "px", overflow: "hidden" }, { height: to + "px", overflow: "hidden" }],
+      { duration: 275, easing: "cubic-bezier(.22,.7,.3,1)" },
+    );
+    heightMotions.set(panel, animation);
+    animation.onfinish = () => heightMotions.delete(panel);
   }
   function selectPeriod(item) {
     selected[cycle] = item.key;
@@ -91,7 +114,8 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
         let caption = "–";
         if (item.status === "partial" && totals.done && !missed) caption = "확인 " + totals.done;
         if (!empty(item.status) && totals.count)
-          caption = (missed ? totals.count - totals.done : totals.done) + "/" + totals.count;
+          caption = cycle === "daily" ? totals.done + "개" :
+            (missed ? totals.count - totals.done : totals.done) + "/" + totals.count;
         const cell = row.insertCell();
         cell.dataset.active = selected[cycle] === item.key;
         cell.dataset.status = item.status;
@@ -129,6 +153,14 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     const time = Number.isFinite(item.at) ? " · " + timestamp.format(item.at) + " 저장" : "";
     $("historyPeriodStatus").textContent = historyStatus[item.status] + time;
     $("historyPeriodStatus").dataset.status = item.status;
+    if (cycle === "daily") {
+      $("historyStats").replaceChildren(
+        stat("일일 격파", known ? done + "개" : "–", known ? delta : ""),
+        stat("격파분 결정석", known ? meso(earned) : "–"),
+        stat("격파 캐릭터", known ? new Set(item.all.map(row => row.character)).size + "명" : "–"),
+      );
+      return;
+    }
     $("historyStats").replaceChildren(
       stat("격파 진행", known ? done + "/" + count : item.status === "partial" ? "확인 " + done + "개" : "–", known ? delta : ""),
       stat("예상 결정석", known ? meso(planned) : "–"),
@@ -178,10 +210,16 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     const title = el("strong", row.boss);
     if (row.level) title.append(" ", difficultyTag(row.level));
     identity.append(bossIcon({ id: row.bossId }), title);
+    const outcome = el("b", row.done ? "격파" : "미격파", "history-raid-status");
+    if (Number.isFinite(row.recordedAt)) {
+      const time = el("time", timeOfDay.format(row.recordedAt));
+      time.dateTime = new Date(row.recordedAt).toISOString();
+      outcome.replaceChildren(time, el("small", row.source === "nexon" ? "API 확인" : "직접 체크"));
+    }
     line.append(identity,
       el("span", [row.character, row.party || "파티 확인 불가", row.size && row.size + "인"].filter(Boolean).join(" · "), "history-raid-party"),
       el("span", row.value == null ? "–" : meso(row.value)),
-      el("b", row.done ? "격파" : "미격파", "history-raid-status"));
+      outcome);
     return line;
   }
   function changeRow({ kind, from, to }) {
@@ -203,6 +241,23 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     }
     if (item.status === "partial")
       panel.append(el("p", "이전 버전에서 격파 여부가 확인된 보스만 표시해요.", "history-empty"));
+    if (cycle === "daily") {
+      const groups = new Map();
+      for (const row of item.displayed) {
+        const group = groupFor(row, grouping);
+        if (!groups.has(group.id)) groups.set(group.id, { ...group, rows: [] });
+        groups.get(group.id).rows.push(row);
+      }
+      for (const group of [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "ko-KR"))) {
+        const section = el("section", "", "history-day-group");
+        const list = el("ul", "", "history-raids");
+        for (const row of group.rows.sort((a, b) => b.recordedAt - a.recordedAt)) list.append(detailRow(row, false));
+        section.append(el("h3", group.name), list);
+        panel.append(section);
+      }
+      if (!groups.size) panel.append(el("p", "이 날짜에 조회 조건과 맞는 격파 기록이 없어요.", "history-empty"));
+      return;
+    }
     const rank = el("div", "", "history-rankings");
     rankGroups(rank, item.all);
     if (rank.childElementCount) panel.append(rank);
@@ -232,11 +287,26 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
 
   function render(now = Date.now(), animate = false) {
     if (!dialog.open) return;
+    const daily = cycle === "daily";
+    const detail = $("historyDetail");
+    const animatePanels = animate && !reduced.matches && typeof detail.animate === "function";
+    const previousHeight = animatePanels ? detail.getBoundingClientRect().height : undefined;
+    const previousViewport = animatePanels ? viewport.getBoundingClientRect().height : undefined;
+    for (const motion of heightMotions.values()) motion.cancel();
+    heightMotions.clear();
+    dialog.dataset.cycle = cycle;
     const state = getState();
     const range = Number($("historyRange").value);
-    const missed = $("historyMissed").checked;
-    const emphasize = $("historyChanges").checked;
-    const metric = $("historyMetric").value;
+    for (const id of ["historyMissed", "historyChanges"]) $(id).closest("label").hidden = daily;
+    const missed = !daily && $("historyMissed").checked;
+    const emphasize = !daily && $("historyChanges").checked;
+    const metricControl = $("historyMetric");
+    metricControl.querySelector('[value="rate"]').disabled = daily;
+    const metric = daily && metricControl.value === "rate" ? "clears" : metricControl.value;
+    if (metric !== metricControl.value) metricControl.value = metric;
+    for (const option of $("historyRange").options)
+      option.textContent = option.value === "0" ? "저장된 전체 기간" :
+        "최근 " + option.value + (daily ? "일" : "개 기간");
     const group = $("historyGroup");
     const terms = $("historySearch").value.trim().toLocaleLowerCase("ko-KR").split(/\s+/).filter(Boolean);
     const periods = historyPeriods(state, cycle, range, now);
@@ -263,7 +333,7 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     selector.value = current.key;
     overview(current, byPeriod[index - 1]);
     const itemCount = Object.keys(state.history?.[cycle] ?? {}).length;
-    $("historyStorage").textContent = (cycle === "weekly" ? "주간 " : "월간 ") +
+    $("historyStorage").textContent = cycleLabel[cycle] + " " +
       itemCount + "개 기간 · " + (canSave() ? "이 브라우저에 저장" : "이번 창의 기록 포함");
     const values = { historyCycle: cycle, historyGrouping: grouping, historyDisplay: display };
     for (const [id, value] of Object.entries(values))
@@ -279,7 +349,10 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     rankGroups($("historyRangeRanks"), rangeMisses);
 
     const shown = missed ? "미격파" : "격파";
-    $("historyLegend").textContent = display === "cell"
+    $("historyLegend").textContent = daily
+      ? (display === "cell" ? "날짜별 격파 수" : metric === "meso" ? "날짜별 격파분 결정석" : "날짜별 격파 수") +
+        " · 한국 시간 · 시각은 직접 체크하거나 API로 확인한 시점"
+      : display === "cell"
       ? shown + " / 계획 · ◆ 변동 · – 기록 또는 배정 없음"
       : "옅은 색 " + (metric === "rate" ? "100% 기준" : "계획") +
         " · 밝은 색 " + (metric === "meso" ? (missed ? "미격파분" : "격파분") + " 결정석" : shown) +
@@ -287,7 +360,7 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     viewport.replaceChildren(display === "cell"
       ? matrix({ byPeriod, groups, missed, emphasize })
       : historyChart(byPeriod, {
-        metric, missed, display, selected: current.key, periodButton, el,
+        metric, missed, daily, display, selected: current.key, periodButton, el,
       }));
     viewport.scrollLeft = scrollLatest ? viewport.scrollWidth : left;
     scrollLatest = false;
@@ -297,7 +370,9 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     if (animate) {
       fly(viewport.firstElementChild, 4);
       fly($("historyStats"), 3);
-      fly($("historyDetail"), 5);
+      resizePanel(viewport, previousViewport);
+      resizePanel(detail, previousHeight);
+      fly(detail.firstElementChild ?? detail, 5);
     }
   }
 
@@ -342,7 +417,7 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     try {
       const { historyWorkbook } = await import("./history-xlsx.js");
       const blob = historyWorkbook(selection.byPeriod, selection);
-      const filename = "메이플가계부-" + (selection.cycle === "weekly" ? "주간" : "월간") +
+      const filename = "메이플가계부-" + cycleLabel[selection.cycle] +
         "-" + selection.byPeriod.at(-1).key + ".xlsx";
       downloadFile(blob, filename);
       message("Excel 파일 다운로드를 시작했어요.");

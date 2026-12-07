@@ -1,10 +1,10 @@
 import { bosses, period, plannedRaids } from "./model.js";
 
-const cycles = ["weekly", "monthly"];
+const cycles = ["weekly", "monthly", "daily"];
 const dayStart = (key) => Date.parse(key + "T00:00:00+09:00");
 const identity = ({ character, bossId }) => character + "/" + bossId;
 const archive = (state) => state.history?.version === 1 ? state.history : null;
-const makeArchive = () => ({ version: 1, weekly: {}, monthly: {} });
+const makeArchive = () => ({ version: 1, weekly: {}, monthly: {}, daily: {} });
 const dateSort = (left, right) => left.localeCompare(right);
 
 function encode(raid) {
@@ -15,8 +15,9 @@ function encode(raid) {
   ];
 }
 
-function decode([character, bossId, boss, level, partyId, party, color, size, value, done]) {
-  return { character, bossId, boss, level, partyId, party, color, size, value, done: Boolean(done) };
+function decode([character, bossId, boss, level, partyId, party, color, size, value, done, recordedAt, source]) {
+  const row = { character, bossId, boss, level, partyId, party, color, size, value, done: Boolean(done) };
+  return Number.isFinite(recordedAt) ? { ...row, recordedAt, source } : row;
 }
 
 function importLegacy(state, history, now) {
@@ -46,15 +47,20 @@ export function captureHistory(state, now = Date.now()) {
   }
   const raids = plannedRaids(state, now);
   for (const cycle of cycles) {
-    const key = period(cycle, now).key;
-    const rows = raids.filter((raid) => raid.boss.cycle === cycle)
-      .map(encode)
+    const { key, start } = period(cycle, now);
+    const daily = cycle === "daily";
+    // A daily snapshot contains that day's clears only. Carry-over clears stay in their weekly or monthly snapshot.
+    const rows = raids.filter((raid) => daily
+      ? raid.done && Number.isFinite(raid.recorded?.at) && raid.recorded.at >= start && raid.recorded.at <= now
+      : raid.boss.cycle === cycle)
+      .map((raid) => daily ? [...encode(raid), raid.recorded.at, raid.recorded.source ?? "manual"] : encode(raid))
       .sort((a, b) => dateSort(a[0], b[0]) || dateSort(a[1], b[1]));
-    const saved = state.history[cycle][key];
+    const collection = state.history[cycle] ??= {};
+    const saved = collection[key];
     if (saved?.at > now) continue;
     if (saved && !saved.partial && JSON.stringify(saved.rows) === JSON.stringify(rows))
       continue;
-    state.history[cycle][key] = { at: now, rows };
+    collection[key] = { at: now, rows };
     changed = true;
   }
   return changed;
@@ -76,9 +82,9 @@ export function historyPeriods(state, cycle, range, now = Date.now()) {
       : "missing";
     result.push({
       ...item, status, rows, at: saved?.at,
-      changes: saved && !saved.partial && before && !before.partial
+      changes: cycle !== "daily" && saved && !saved.partial && before && !before.partial
         ? compareRows(before.rows.map(decode), rows) : [],
-      comparable: Boolean(saved && !saved.partial && before && !before.partial),
+      comparable: cycle !== "daily" && Boolean(saved && !saved.partial && before && !before.partial),
     });
   }
   return result.reverse();

@@ -16,7 +16,7 @@ function svg(name, attributes, content) {
   return node;
 }
 
-export function historyChart(periods, { metric, missed, display, selected, periodButton, el }) {
+export function historyChart(periods, { metric, missed, daily, display, selected, periodButton, el }) {
   const values = periods.map((item) => chartValues(item, metric, missed));
   const width = Math.max(590, 52 + periods.length * 90);
   const height = 192;
@@ -49,10 +49,10 @@ export function historyChart(periods, { metric, missed, display, selected, perio
       x1: center(i) - 9, x2: center(i) + 9, y1: bottom - 4, y2: bottom - 4, class: "plot-gap",
     }));
   });
-  for (const measure of [0, 1]) {
+  for (const measure of daily ? [1] : [0, 1]) {
     const kind = measure ? "plot-result" : "plot-plan";
     if (display === "bar") {
-      const bar = Math.min(38, column * 0.44) * (measure ? 0.63 : 1);
+      const bar = Math.min(38, column * 0.44) * (measure && !daily ? 0.63 : 1);
       values.forEach((pair, i) => {
         if (!pair) return;
         const y = yPos(pair[measure]);
@@ -85,7 +85,7 @@ export function historyChart(periods, { metric, missed, display, selected, perio
     const pair = values[index];
     const result = pair ? metric === "rate"
       ? pair[1].toFixed(1) + "%" : compact.format(pair[1]) : "–";
-    if (pair) control.title += metric === "rate" ? " · " + result :
+    if (pair) control.title += metric === "rate" || daily ? " · " + result :
       " · " + pair[1].toLocaleString("ko-KR") + " / " + pair[0].toLocaleString("ko-KR");
     control.append(el("small", result));
     labels.append(control);

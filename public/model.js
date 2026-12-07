@@ -11,12 +11,12 @@ export function period(cycle, time = Date.now()) {
     date.getUTCDate(),
   );
   const monthly = cycle === "monthly";
-  const start = monthly
+  const start = cycle === "daily" ? midnight : monthly
     ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)
     : midnight - ((date.getUTCDay() + 3) % 7) * day;
   const end = monthly
     ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
-    : start + 7 * day;
+    : start + (cycle === "daily" ? day : 7 * day);
   return {
     key: new Date(start).toISOString().slice(0, 10),
     start: start - offset,

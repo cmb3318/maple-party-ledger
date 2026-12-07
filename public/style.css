@@ -198,10 +198,16 @@ h3 {
   gap: 0.34rem;
 }
 .earnings {
+  position: sticky;
+  top: 0;
+  z-index: 13;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
   margin-block-start: 0.65rem;
+}
+.earnings.is-compact {
+  box-shadow: 0 0.35rem 0.75rem #0a0b14b5;
 }
 .earnings-period,
 .card,
@@ -2270,6 +2276,26 @@ main[data-layout="treemap"] .drag-hint,
 main[data-layout="treemap"] #startRaidSelection { display: none; }
 .earnings .money-number {
   word-break: keep-all;
+}
+.earnings-period {
+  transition: padding 210ms ease-out, gap 210ms ease-out;
+}
+.earnings h2, .earnings .money-number, .earnings strong {
+  transition: font-size 210ms ease-out;
+}
+.earnings.is-compact .earnings-period {
+  gap: 0.03rem;
+  padding-block: 0.16rem 0.22rem;
+}
+.earnings.is-compact h2 { font-size: 0.8rem; }
+.earnings.is-compact .earnings-earned strong { font-size: clamp(0.8rem, 1.65vw, 1.08rem); }
+.earnings.is-compact .earnings-estimate strong { font-size: clamp(0.71rem, 1.15vw, 0.9rem); }
+@media (max-width: 650px) {
+  .earnings.is-compact .earnings-earned .money-number,
+  .earnings.is-compact .earnings-estimate .money-number { font-size: inherit; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .earnings-period, .earnings h2, .earnings .money-number, .earnings strong { transition: none; }
 }
 
 /* Proportion view transitions keep the original geometry and layer. */

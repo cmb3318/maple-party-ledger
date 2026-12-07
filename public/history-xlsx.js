@@ -121,7 +121,8 @@ function workbook(sheets) {
 
 const dateKST = (value) => new Date(value + 32400000).toISOString().slice(0, 10);
 export function historyWorkbook(periods, { cycle, scope, missed }) {
-  const cycleName = cycle === "weekly" ? "주간" : "월간";
+  const daily = cycle === "daily";
+  const cycleName = { daily: "일일", weekly: "주간", monthly: "월간" }[cycle];
   const summary = [];
   const details = [];
   const changes = [];
@@ -131,14 +132,19 @@ export function historyWorkbook(periods, { cycle, scope, missed }) {
     const known = item.status !== "missing";
     summary.push([
       cycleName, item.key, dateKST(item.end - 1), historyStatus[item.status], scope,
-      observed ? count : null, known ? done : null, observed ? count - done : null,
-      observed && count ? done / count : null, observed ? planned : null,
-      observed ? earned : null, observed ? planned - earned : null, missed ? "미격파만" : "전체",
+      observed && !daily ? count : null, known ? done : null, observed && !daily ? count - done : null,
+      observed && count && !daily ? done / count : null, observed && !daily ? planned : null,
+      observed ? earned : null, observed && !daily ? planned - earned : null, missed ? "미격파만" : "전체",
     ]);
     for (const row of item.displayed) {
-      details.push([item.key, historyStatus[item.status], row.character, row.boss,
+      const detail = [item.key, historyStatus[item.status], row.character, row.boss,
         row.level || null, row.party || null, row.size, row.done ? "격파" : "미격파",
-        row.value, row.done ? row.value : 0]);
+        row.value, row.done ? row.value : 0];
+      if (daily) {
+        detail.push(Number.isFinite(row.recordedAt) ? new Date(row.recordedAt + 32400000)
+          .toISOString().slice(0, 19).replace("T", " ") : null, row.source === "nexon" ? "API 확인" : "직접 체크");
+      }
+      details.push(detail);
     }
     for (const { kind, from, to } of item.changes) {
       const row = to ?? from;
@@ -151,7 +157,8 @@ export function historyWorkbook(periods, { cycle, scope, missed }) {
       "미격파", "진행률", "예상 메소", "격파분 메소", "미격파 메소", "상세 조건"],
     summary, [10, 14, 14, 20, 22, 10, 10, 10, 12, 18, 18, 18, 15], 8)],
     ["보스 상세", sheet(["시작일", "기록 상태", "캐릭터", "보스", "난이도", "파티", "인원", "격파 상태",
-      "결정석 몫", "격파분 메소"], details, [14, 16, 16, 22, 14, 20, 10, 14, 18, 18])],
+      "결정석 몫", "격파분 메소", ...(daily ? ["기록 시각 (한국 시간)", "기록 출처"] : [])], details,
+    [14, 16, 16, 22, 14, 20, 10, 14, 18, 18, ...(daily ? [24, 16] : [])])],
     ["보스 변동", sheet(["시작일", "변경 내용", "캐릭터", "보스", "이전 난이도", "이후 난이도",
       "이전 파티", "이후 파티", "이전 인원", "이후 인원", "이전 결정석", "이후 결정석"],
     changes, [14, 29, 16, 22, 15, 15, 20, 20, 12, 12, 18, 18])],
