@@ -139,6 +139,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     entry.node = node;
     entry.context = context;
     entry.path = paths.get(node.id);
+    tile.dataset.periodMotionKey = node.periodMotionKey;
     tile.classList.toggle("tile-group", group);
     tile.classList.toggle("tile-cell", !group);
     tile.classList.toggle("tile-contextual", Boolean(context));
@@ -209,6 +210,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     if (!scope) {
       const pane = el("section", "tile-pane");
       const title = el("h2", "tile-period");
+      title.dataset.periodMotionKey = "tile-period-" + cycle?.cycle;
       const stage = el("div", "tile-stage");
       stage.setAttribute("role", "group");
       pane.append(title, stage);
@@ -339,11 +341,11 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     if (owner) hideTooltip();
   });
   return {
-    render(nextNodes) {
+    render(nextNodes, { resetZoom = false } = {}) {
       nodes = nextNodes;
       paths.clear();
       index(nodes);
-      if (!paths.has(zoom)) zoom = undefined;
+      if (resetZoom || !paths.has(zoom)) zoom = undefined;
       hideTooltip();
       drawBoard();
     },

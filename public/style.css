@@ -426,6 +426,11 @@ dialog,
   font-size: 0.79rem;
   color: var(--muted);
 }
+.hide-done:has(#separateMonthly) { transition: color 180ms ease; }
+.hide-done:has(#separateMonthly:checked) { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .hide-done:has(#separateMonthly) { transition: none; }
+}
 #boardCount {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
@@ -935,6 +940,7 @@ footer {
 .footer-actions button:hover {
   color: var(--ink);
 }
+#toggleUiSound[aria-pressed="true"] { color: var(--mint); }
 .utility-dialog {
   width: min(37rem, calc(100% - 1.25rem));
   max-width: none;
@@ -2163,6 +2169,8 @@ button[data-raid].drag-selected::before {
   position: absolute;
   overflow: clip;
 }
+.board-exit > .tm-tile { transition: none; }
+.period-motion .tm-tile { transition: none; }
 .board-field-flight {
   position: absolute;
   display: flex;

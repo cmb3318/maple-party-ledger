@@ -80,22 +80,6 @@
 .tm-name, .tm-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-value { font-size: .72rem; font-weight: 550; color: var(--accent); font-variant-numeric: tabular-nums; }
 .tm-hide-text .tm-text, .tm-hide-value .tm-value { display: none; }
-.tm-check {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  padding: 0;
-  font-size: .8rem;
-  background: var(--well);
-  color: var(--muted);
-  touch-action: manipulation;
-}
-.tm-label[aria-pressed="true"] > .tm-check { color: var(--mint); }
 .tm-tooltip {
   position: fixed;
   pointer-events: none;
@@ -121,7 +105,6 @@
   .tm-hint { font-size: .65rem; }
   .tm-stage { height: clamp(30rem, 72svh, 53rem); }
   .tm-path { gap: .15rem; }
-  .tm-check { width: 1.4rem; height: 1.4rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ledger-treemap { animation: none; }

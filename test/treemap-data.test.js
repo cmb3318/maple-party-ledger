@@ -49,6 +49,7 @@ test("every tab preserves one visible leaf per filtered assignment and supports 
 });
 test("monthly separation orders independent periods and retains unique node IDs across modes", () => {
   for (const mode of ["characters", "squads", "bosses"]) {
+    const combined = raidTreemap(fixture, mode, options);
     const all = raidTreemap([...fixture].reverse(), mode, { ...options, separateMonthly: true });
     assert.deepEqual(all.map((item) => item.cycle), ["weekly", "monthly"]);
     assert.deepEqual(all.map((item) => item.amount), [573_000_000, 100_000_001]);
@@ -60,6 +61,17 @@ test("monthly separation orders independent periods and retains unique node IDs 
     }
     const ids = leaves(all).map((item) => item.id);
     assert.equal(ids.length, new Set(ids).size);
+    assert.deepEqual(
+      leaves(all).map((item) => item.periodMotionKey).sort(),
+      leaves(combined).map((item) => item.periodMotionKey).sort(),
+    );
+    const headings = all.flatMap((period) => period.children.map((item) => item.periodMotionKey));
+    assert.equal(headings.length, new Set(headings).size);
+    const combinedHeadings = new Map(combined.map((item) => [item.id, item.periodMotionKey]));
+    for (const item of all[0].children) {
+      const id = JSON.stringify(JSON.parse(item.id).slice(1));
+      assert.equal(item.periodMotionKey, combinedHeadings.get(id));
+    }
   }
   const [monthly] = raidTreemap([fixture[1]], "characters", { ...options, separateMonthly: true });
   assert.equal(monthly.name, "월간");

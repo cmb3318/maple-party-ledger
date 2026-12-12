@@ -5,6 +5,7 @@ import { setupBulk } from "./bulk.js";
 import { setupBoardMotion } from "./board-motion.js";
 import { setupLayoutMotion } from "./layout-motion.js";
 import { setupRaidSelection } from "./raid-selection.js";
+import { setupUiSound } from "./ui-sound.js";
 import { setupCardOrder } from "./card-order.js";
 import { bossIcon, portrait } from "./raid-images.js";
 import { setupRecords } from "./records.js";
@@ -143,6 +144,7 @@ const boardMotion = setupBoardMotion(raidViews);
 let selectionTime;
 const selection = setupRaidSelection(raidViews, $("raidSelection"), $("startRaidSelection"), {
   apply: (raids, action) => records.applySelection(raids, action, selectionTime),
+  sound: setupUiSound($("toggleUiSound")),
   preview: ({ weekly, monthly }) => {
     earningsMotion.weekly.preview(weekly);
     earningsMotion.monthly.preview(monthly);
@@ -817,14 +819,16 @@ function render({
   justCleared = false,
   morphControls = false,
   layoutTransition = false,
+  separatePeriods = false,
 } = {}) {
   layoutMotion.finish();
   cardOrder.reset();
   selection.interrupt();
   const previous = boardMotion.capture(
-    (animateVisibility || morphControls) && !reduceMotion.matches,
-    morphControls,
+    (animateVisibility || morphControls || separatePeriods) && !reduceMotion.matches,
+    { morphControls, separatePeriods },
   );
+  if (previous && separatePeriods) raidViews.classList.add("period-motion");
   const now = Date.now();
   boardCards.clear();
   document.body.dataset.interaction = interaction;
@@ -912,7 +916,7 @@ function render({
     renderer.render(raidTreemap(items, mode, {
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
       actionMode: interaction === "settings" ? "edit" : "check", separateMonthly,
-    }), { sync: layoutTransition });
+    }), { sync: layoutTransition || separatePeriods, resetZoom: separatePeriods });
     shownVisualRaids = visibleRaids(renderer.getVisibleNodes());
   } else if (separateMonthly) {
     const weeklyRaids = visible.filter((raid) => raid.boss.cycle !== "monthly");
@@ -999,6 +1003,7 @@ function render({
     !showTreemap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
+  raidViews.classList.remove("period-motion");
   scheduleReset(range, month, period("daily", now));
   records.render(raids, now);
   analytics.render(now);
@@ -1323,10 +1328,7 @@ $("boardLayouts").onclick = (event) => {
 $("showPrices").onclick = () => $("pricesDialog").showModal();
 $("boardSearch").oninput = () => render({ animateVisibility: true });
 $("hideDone").onchange = () => render({ animateVisibility: true });
-$("separateMonthly").onchange = () => {
-  resetLayoutZoom();
-  render({ animateVisibility: true });
-};
+$("separateMonthly").onchange = () => render({ separatePeriods: true });
 $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === mode) return;

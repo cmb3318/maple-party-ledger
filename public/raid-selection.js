@@ -15,7 +15,7 @@ export function summarizeRaidSelection(raids) {
 const selectableRow = "button[data-raid]";
 const unavailableRow = "[hidden], [inert]";
 
-export function setupRaidSelection(board, dock, open, { apply, preview }) {
+export function setupRaidSelection(board, dock, open, { apply, preview, sound }) {
   const desktop = matchMedia(
     "(min-width: 651px) and (any-pointer: fine) and (any-hover: hover)",
   );
@@ -95,6 +95,7 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
     );
     const focusDock = dock.contains(document.activeElement);
     reset();
+    sound("cancel");
     (first ?? (focusDock ? open : null))?.focus({ preventScroll: true });
   }
   function updateRange() {
@@ -123,6 +124,10 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
     }
     if (next.size === selected.size && [...next].every((key) => selected.has(key))) return;
     selected = next;
+    if (!gesture.sounded) {
+      sound(deselect ? "deselect" : "select");
+      gesture.sounded = true;
+    }
     paint();
     syncDock();
   }
@@ -180,7 +185,9 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
       event.stopImmediatePropagation();
       if (!committing) {
         const key = row.dataset.raid;
-        if (!selected.delete(key)) selected.add(key);
+        const removed = selected.delete(key);
+        if (!removed) selected.add(key);
+        sound(removed ? "deselect" : "select");
         paint();
         syncDock();
       }
@@ -237,10 +244,14 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
     action.onclick = async () => {
       if (committing || !selected.size) return;
       const batch = [...selected].map((key) => available.get(key));
+      const kind = action.dataset.selectionAction;
       committing = true;
       syncDock();
       try {
-        if (await apply(batch, action.dataset.selectionAction)) reset();
+        if (await apply(batch, kind)) {
+          sound(kind);
+          reset();
+        }
       } finally {
         committing = false;
         syncDock();
@@ -251,6 +262,7 @@ export function setupRaidSelection(board, dock, open, { apply, preview }) {
     if (selecting) cancelSelection();
     else {
       selecting = true;
+      sound("select");
       syncDock();
     }
   };

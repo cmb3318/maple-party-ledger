@@ -145,6 +145,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     const {tile, label, image, name, amount} = entry;
     entry.path = paths.get(node.id);
     tile.dataset.kind = node.kind;
+    tile.dataset.periodMotionKey = node.periodMotionKey;
     tile.classList.toggle("tm-group", expanded);
     tile.classList.toggle("tm-cleared", Boolean(node.cleared));
     const color = /^#[\da-f]{3,8}$/i.test(node.color ?? "") ? node.color : "";
@@ -184,16 +185,6 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     else label.removeAttribute("aria-haspopup");
     if (entry.action && node.actionMode !== "edit") label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
     else label.removeAttribute("aria-pressed");
-    if (entry.action && !entry.check) {
-      const check = el("span", "tm-check");
-      check.setAttribute("aria-hidden", "true");
-      label.append(check);
-      entry.check = check;
-    }
-    if (entry.check) {
-      entry.check.hidden = !entry.action || box.width < 35 || box.height < 34;
-      entry.check.textContent = node.actionMode === "edit" ? "✎" : node.cleared ? "✓" : "□";
-    }
   }
   function updateNav(path) {
     const signature = JSON.stringify(path.map(node => [node.id, node.name]));
@@ -220,6 +211,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     if (!scope) {
       const pane = el("section", "tm-pane");
       const title = el("h2", "tm-period");
+      title.dataset.periodMotionKey = "tm-period-" + cycle?.cycle;
       const stage = el("div", "tm-stage");
       stage.setAttribute("role", "group");
       const empty = el("p", "tm-empty", "표시할 메소가 없음");
@@ -319,11 +311,11 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
   host.addEventListener("focusout", event => { if (!host.contains(event.relatedTarget)) hide(); });
   document.addEventListener("pointerdown", event => { if (owner && !host.contains(event.target)) hide(); });
   return {
-    render(nextNodes, {sync = false} = {}) {
+    render(nextNodes, {sync = false, resetZoom = false} = {}) {
       nodes = nextNodes ?? [];
       paths.clear();
       index(nodes);
-      if (zoom && !paths.has(zoom)) zoom = null;
+      if (resetZoom || (zoom && !paths.has(zoom))) { zoom = null; hide(); }
       if (sync) {
         if (frame) cancelAnimationFrame(frame);
         frame = 0;

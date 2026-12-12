@@ -10,14 +10,15 @@ function nearViewport({ top, bottom, left, right }) {
   );
 }
 
-function snapshot(board, morphControls = false) {
+function snapshot(board, { morphControls, separatePeriods }) {
+  const selector = separatePeriods ? "[data-motion-key], [data-period-motion-key]" : "[data-motion-key]";
+  const motionKey = (element) => (separatePeriods ? element?.dataset.periodMotionKey : null) ?? element?.dataset.motionKey;
   const items = new Map();
-  for (const element of board.querySelectorAll("[data-motion-key]")) {
+  for (const element of board.querySelectorAll(selector)) {
     if (element.closest("[inert], [hidden]")) continue;
-    const parent = element.parentElement.closest("[data-motion-key]");
-    items.set(element.dataset.motionKey, {
+    items.set(motionKey(element), {
       element,
-      parent: parent?.dataset.motionKey,
+      parent: motionKey(element.parentElement.closest(selector)),
       rect: element.getBoundingClientRect(),
     });
   }
@@ -49,6 +50,7 @@ function snapshot(board, morphControls = false) {
     items,
     fields,
     morphControls,
+    separatePeriods,
     height: board.getBoundingClientRect().height,
   };
 }
@@ -60,13 +62,19 @@ function place(tile, rect) {
   tile.style.height = rect.height + "px";
 }
 
-function exitGhost(element, justCleared) {
+function exitGhost(element, justCleared, moving) {
   const ghost = element.cloneNode(true);
-  const identities = "[id], [data-focus], [data-motion-key], [data-raid]";
+  const identities = "[id], [data-focus], [data-motion-key], [data-period-motion-key], [data-raid]";
+  if (ghost.matches(".tm-tile")) {
+    Object.assign(ghost.style, { left: "0", top: "0", width: "100%", height: "100%" });
+  }
   for (const node of [ghost, ...ghost.querySelectorAll(identities)]) {
+    const key = node.dataset.periodMotionKey ?? node.dataset.motionKey;
+    if (node !== ghost && moving?.has(key)) node.style.visibility = "hidden";
     node.removeAttribute("id");
     node.removeAttribute("data-focus");
     node.removeAttribute("data-motion-key");
+    node.removeAttribute("data-period-motion-key");
     node.removeAttribute("data-raid");
   }
   if (justCleared) {
@@ -94,8 +102,8 @@ export function setupBoardMotion(board) {
   let overlay;
   let heightMotion;
 
-  function capture(animate, morphControls) {
-    const previous = animate ? snapshot(board, morphControls) : undefined;
+  function capture(animate, options = {}) {
+    const previous = animate ? snapshot(board, options) : undefined;
     overlay?.remove();
     overlay = undefined;
     heightMotion?.cancel();
@@ -104,8 +112,9 @@ export function setupBoardMotion(board) {
 
   function play(previous, justCleared) {
     if (!previous) return;
-    const next = snapshot(board, previous.morphControls);
-    const duration = previous.morphControls ? 285 : 225;
+    const { separatePeriods, morphControls } = previous;
+    const next = snapshot(board, previous);
+    const duration = separatePeriods ? 390 : morphControls ? 285 : 225;
     const timing = { duration, easing };
     const shifts = new Map();
 
@@ -119,11 +128,18 @@ export function setupBoardMotion(board) {
       // The parent is already moving, so animate only the child's relative offset.
       const x = past ? past.left - rect.left - inherited.x : 0;
       const y = past ? past.top - rect.top - inherited.y : -5;
-      if (past && Math.abs(x) < 0.75 && Math.abs(y) < 0.75) continue;
+      const resize = separatePeriods && past && element.matches(".tm-tile") &&
+        (Math.abs(past.width - rect.width) > 1 || Math.abs(past.height - rect.height) > 1);
+      if (past && !resize && Math.abs(x) < 0.75 && Math.abs(y) < 0.75) continue;
       shifts.set(key, { x: inherited.x + x, y: inherited.y + y });
       const start = { transform: `translate(${x}px, ${y}px)` };
+      const end = { transform: "none" };
       if (!past) start.opacity = 0;
-      element.animate([start, { transform: "none" }], timing);
+      if (resize) {
+        Object.assign(start, { width: past.width + "px", height: past.height + "px" });
+        Object.assign(end, { width: rect.width + "px", height: rect.height + "px" });
+      }
+      element.animate([start, end], timing);
     }
 
     if (Math.abs(next.height - previous.height) > 1) {
@@ -135,15 +151,17 @@ export function setupBoardMotion(board) {
 
     const layer = document.createElement("div");
     layer.className = "board-exits";
+    if (separatePeriods) layer.style.setProperty("--accent", getComputedStyle(board).getPropertyValue("--accent"));
     layer.inert = true;
     layer.setAttribute("aria-hidden", "true");
+    const exitDuration = separatePeriods ? 275 : justCleared ? 255 : 190;
     for (const [key, { element, parent, rect }] of previous.items) {
       if (next.items.has(key) || !nearViewport(rect)) continue;
       if (parent && !next.items.has(parent)) continue;
       const tile = document.createElement("div");
       tile.className = "board-exit";
       place(tile, rect);
-      tile.append(exitGhost(element, justCleared));
+      tile.append(exitGhost(element, justCleared, separatePeriods ? next.items : null));
       layer.append(tile);
       tile.animate(
         [
@@ -151,7 +169,7 @@ export function setupBoardMotion(board) {
           { opacity: 0, transform: "translateY(4px)" },
         ],
         {
-          duration: justCleared ? 255 : 190,
+          duration: exitDuration,
           easing: justCleared ? "cubic-bezier(.55, 0, .8, .65)" : "ease-out",
           fill: "forwards",
         },
@@ -191,7 +209,7 @@ export function setupBoardMotion(board) {
     document.body.append(layer);
     overlay = layer;
     layer.animate([{ opacity: 1 }, { opacity: 1 }], {
-      duration: Math.max(duration, justCleared ? 255 : 190),
+      duration: Math.max(duration, exitDuration),
     }).onfinish = () => {
       layer.remove();
       if (overlay === layer) overlay = undefined;

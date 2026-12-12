@@ -77,11 +77,14 @@ export function raidTreemap(raids, mode, {
         let node = groups.get(id);
         if (!node) {
           node = { ...identity, id, amount: 0, children: new Map() };
+          // Match the same raid across a split or merge. Keep the duplicate monthly groups distinct.
           if (isLeaf) {
             const cycle = raid.boss.cycle === "monthly" ? "월간" : "주간";
+            const key = raidKey(raid);
             Object.assign(node, {
               raid,
-              raidKey: raidKey(raid),
+              raidKey: key,
+              periodMotionKey: JSON.stringify(["raid", key]),
               cleared: Boolean(raid.done),
               color: raid.squad ? partyColor(raid.squad) : undefined,
               actionMode,
@@ -93,6 +96,8 @@ export function raidTreemap(raids, mode, {
                 raid.note,
               ].filter(Boolean).join(" · "),
             });
+          } else {
+            node.periodMotionKey = rootPath[0]?.[1] === "monthly" ? id : JSON.stringify(path.slice(rootPath.length));
           }
           groups.set(id, node);
         }
