@@ -1,4 +1,5 @@
 const preferenceKey = "maple-ledger-ui-sound";
+const volumeKey = preferenceKey + "-volume";
 const controls = [
   "button", "a[href]", "summary", "select", "input[type=checkbox]", "input[type=radio]",
   "input[type=button]", "input[type=submit]", "input[type=reset]", "input[type=file]", "input[type=color]",
@@ -8,7 +9,7 @@ const selectionControls = "#startRaidSelection, [data-selection-action], [data-c
 
 // Frequency (Hz), length (seconds), and peak gain for each soft note.
 const cues = {
-  hover: [[680, .031, .023]],
+  hover: [[680, .055, .021]],
   click: [[490, .052, .062]],
   select: [[720, .055, .063]],
   deselect: [[460, .056, .059]],
@@ -16,6 +17,8 @@ const cues = {
   reopen: [[660, .059, .063], [440, .079, .051]],
   invert: [[570, .054, .060], [770, .066, .050]],
   cancel: [[370, .070, .066]],
+  gain: [[1175, .104, .039], [1760, .155, .032]],
+  loss: [[988, .095, .037], [659, .142, .035]],
 };
 
 function available(control) {
@@ -29,20 +32,46 @@ function hoveredControl(target) {
   return input;
 }
 
-export function setupUiSound(toggle) {
+export function setupUiSound(toggle, slider, percent) {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return () => {};
 
   let enabled = true;
-  try { enabled = localStorage.getItem(preferenceKey) !== "off"; } catch {}
+  let volume = slider.valueAsNumber;
+  try {
+    enabled = localStorage.getItem(preferenceKey) !== "off";
+    const saved = Number(localStorage.getItem(volumeKey));
+    if (Number.isInteger(saved) && saved > 0 && saved <= 100) volume = saved;
+  } catch {}
   let context;
+  let master;
   let resuming;
-  let lastSound = -Infinity;
+
+  function updateVolume() {
+    const value = enabled ? volume : 0;
+    slider.value = value;
+    slider.setAttribute("aria-valuetext", value + "%");
+    percent.textContent = value + "%";
+    toggle.setAttribute("aria-pressed", String(enabled));
+    toggle.title = enabled ? "효과음 끄기" : "효과음 켜기";
+    master?.gain.setTargetAtTime(value / 70, context.currentTime, .006);
+  }
 
   function unlock(event) {
     if (!enabled || !event.isTrusted || (event.type === "keydown" && (event.repeat || event.isComposing))) return;
     try {
-      context ??= new Audio();
+      if (!context) {
+        context = new Audio({ latencyHint: "interactive" });
+        master = context.createGain();
+        master.gain.value = volume / 70;
+        const limiter = context.createDynamicsCompressor();
+        limiter.threshold.value = -12;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = .002;
+        limiter.release.value = .08;
+        master.connect(limiter).connect(context.destination);
+      }
       if (context.state !== "running" && !resuming) {
         resuming = context.resume().catch(() => {}).finally(() => { resuming = undefined; });
       }
@@ -54,9 +83,7 @@ export function setupUiSound(toggle) {
     const requested = performance.now();
     function start() {
       if (!enabled || context.state !== "running" || performance.now() - requested > 180) return;
-      const now = performance.now();
-      if (cue === "hover" && now - lastSound < 105) return;
-      lastSound = now;
+      // Each gesture starts its own voices immediately, even while earlier notes decay.
       let at = context.currentTime + .004;
       for (const [frequency, length, volume] of cues[cue]) {
         const tone = context.createOscillator();
@@ -67,7 +94,7 @@ export function setupUiSound(toggle) {
         envelope.gain.linearRampToValueAtTime(volume, at + .006);
         envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
         envelope.gain.linearRampToValueAtTime(0, at + length + .004);
-        tone.connect(envelope).connect(context.destination);
+        tone.connect(envelope).connect(master);
         tone.onended = () => { tone.disconnect(); envelope.disconnect(); };
         tone.start(at);
         tone.stop(at + length + .004);
@@ -79,18 +106,30 @@ export function setupUiSound(toggle) {
     else if (cue !== "hover") resuming?.then(start);
   }
 
-  function paintToggle() {
-    toggle.setAttribute("aria-pressed", String(enabled));
-    toggle.title = enabled ? "효과음 끄기" : "효과음 켜기";
+  function saveVolume() {
+    try {
+      localStorage.setItem(volumeKey, String(volume));
+      localStorage.setItem(preferenceKey, enabled ? "on" : "off");
+    } catch {}
   }
 
-  paintToggle();
-  toggle.hidden = false;
+  updateVolume();
+  toggle.parentElement.hidden = false;
   toggle.addEventListener("click", (event) => {
     enabled = !enabled;
-    try { localStorage.setItem(preferenceKey, enabled ? "on" : "off"); } catch {}
-    paintToggle();
+    saveVolume();
+    updateVolume();
     if (enabled) { unlock(event); play("click"); }
+  });
+  slider.addEventListener("input", (event) => {
+    enabled = slider.valueAsNumber > 0;
+    if (enabled) volume = slider.valueAsNumber;
+    updateVolume();
+    unlock(event);
+  });
+  slider.addEventListener("change", () => {
+    saveVolume();
+    play("select");
   });
 
   for (const type of ["pointerdown", "pointerup", "keydown", "click"])

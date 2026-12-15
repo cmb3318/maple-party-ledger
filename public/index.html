@@ -96,6 +96,7 @@
           </div>
           <button id="showPrices">결정석 가격표</button>
           <button id="openSync" type="button" aria-haspopup="dialog">API 키 연동</button>
+          <button id="refreshScheduler" type="button" title="넥슨 스케줄러에서 새 격파 기록 반영">정보 갱신</button>
         </div>
       </div>
       <section class="finder" aria-label="보스 목록 필터">
@@ -149,6 +150,7 @@
           aria-label="파티 필터"
         ></div>
       </section>
+      <p id="refreshStatus" class="muted" role="status" hidden></p>
       <p id="boardStatus" class="muted" role="status"></p>
       <div id="raidViews">
         <div id="board"></div>
@@ -166,7 +168,11 @@
           </div>
         </div>
         <div class="footer-actions">
-          <button id="toggleUiSound" type="button" aria-pressed="true" hidden>효과음</button>
+          <div class="sound-controls" hidden>
+            <button id="toggleUiSound" type="button" aria-pressed="true">효과음</button>
+            <input id="soundVolume" type="range" min="0" max="100" value="70" aria-label="효과음 음량" />
+            <output for="soundVolume" id="soundPercent"></output>
+          </div>
           <button id="openSettingsTransfer" type="button" aria-haspopup="dialog">설정 내보내기·불러오기</button>
           <button id="openSiteInfo" type="button" aria-haspopup="dialog">사이트 안내 · 개인정보처리방침</button>
         </div>

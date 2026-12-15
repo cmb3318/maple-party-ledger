@@ -142,9 +142,10 @@ const layoutMotion = setupLayoutMotion(board, treemapBoard, tileBoard, reduceMot
 const raidViews = $("raidViews");
 const boardMotion = setupBoardMotion(raidViews);
 let selectionTime;
+const sound = setupUiSound($("toggleUiSound"), $("soundVolume"), $("soundPercent"));
 const selection = setupRaidSelection(raidViews, $("raidSelection"), $("startRaidSelection"), {
   apply: (raids, action) => records.applySelection(raids, action, selectionTime),
-  sound: setupUiSound($("toggleUiSound")),
+  sound,
   preview: ({ weekly, monthly }) => {
     earningsMotion.weekly.preview(weekly);
     earningsMotion.monthly.preview(monthly);
@@ -182,10 +183,12 @@ function saveState() {
 function update(change, { checks = false } = {}) {
   return withLatestState((now) => {
     if (!state.history) captureHistory(state, now);
+    const before = checks ? totals(plannedRaids(state, now)) : null;
     change(state, now);
     captureHistory(state, now);
     saveState();
     render({
+      previousEarnings: before,
       animateVisibility: checks && $("hideDone").checked,
       justCleared: checks,
     });
@@ -815,6 +818,7 @@ function appendListCards(target, visible, now, {
   }
 }
 function render({
+  previousEarnings,
   animateVisibility = false,
   justCleared = false,
   morphControls = false,
@@ -858,6 +862,10 @@ function render({
     " 수";
   earningsMotion.weekly.update(weekly);
   earningsMotion.monthly.update(monthly);
+  if (previousEarnings) {
+    const delta = weekly.done + monthly.done - previousEarnings.weekly.done - previousEarnings.monthly.done;
+    if (delta) sound(delta > 0 ? "gain" : "loss");
+  }
   const over = state.parties.filter(
     (character) =>
       raids.filter(

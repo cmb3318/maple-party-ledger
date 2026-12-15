@@ -490,6 +490,7 @@ dialog,
   padding: 0.48rem 0.7rem;
   margin-top: 0.5rem;
 }
+#refreshStatus,
 #boardStatus:not(:empty) {
   margin: 0 0 0.45rem;
   color: var(--mint);
@@ -941,6 +942,20 @@ footer {
   color: var(--ink);
 }
 #toggleUiSound[aria-pressed="true"] { color: var(--mint); }
+.sound-controls { display: flex; align-items: center; gap: .35rem; }
+#soundVolume {
+  width: 5rem;
+  height: 1.65rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--mint);
+  cursor: pointer;
+}
+#soundPercent { width: 3.4ch; text-align: right; font-variant-numeric: tabular-nums; }
+#refreshScheduler { min-width: 5.2rem; color: var(--mint); font-variant-numeric: tabular-nums; }
+#refreshScheduler:disabled {
+  background: linear-gradient(to right, #76e0ba24 var(--cooldown, 0%), transparent 0), var(--surface);
+}
 .utility-dialog {
   width: min(37rem, calc(100% - 1.25rem));
   max-width: none;

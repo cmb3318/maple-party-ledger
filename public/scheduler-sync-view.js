@@ -28,6 +28,12 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   const results = $("syncResults");
   const status = $("syncStatus");
   const autoStatus = $("syncAutoStatus");
+  const refreshButton = $("refreshScheduler");
+  const refreshStatus = $("refreshStatus");
+  const cooldown = 5000;
+  let readyAt = 0;
+  let countdown;
+  let dismissStatus;
   const logout = $("syncNexonLogout");
   let settings = readSettings();
   let manual;
@@ -37,7 +43,25 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
   let nextRefresh = 0;
   let pageActive = true;
 
+  function paintRefresh() {
+    clearTimeout(countdown);
+    const remaining = Math.max(0, readyAt - Date.now());
+    refreshButton.disabled = Boolean(remaining || manual || automatic || logout.disabled);
+    refreshButton.textContent = remaining ? "갱신 " + Math.ceil(remaining / 1000) + "초"
+      : automatic ? "갱신 중…" : "정보 갱신";
+    refreshButton.style.setProperty("--cooldown", (remaining ? 100 * (1 - remaining / cooldown) : 0) + "%");
+    if (remaining) countdown = setTimeout(paintRefresh, Math.min(remaining, 100));
+  }
+
+  function showRefresh(message, pending = false) {
+    clearTimeout(dismissStatus);
+    refreshStatus.textContent = message;
+    refreshStatus.hidden = !message;
+    if (!pending) dismissStatus = setTimeout(() => { refreshStatus.hidden = true; }, 5500);
+  }
+
   function renderSettings() {
+    paintRefresh();
     $("mastNexonLogin").hidden = !openId.available || openId.connected || Boolean(settings.key);
     toggle.disabled = !settings.key && !openId.connected && !settings.enabled;
     toggle.checked = settings.enabled;
@@ -57,6 +81,8 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
     nextRefresh = 0;
     automatic?.abort();
     automatic = undefined;
+    showRefresh("");
+    paintRefresh();
   }
   function scheduleRefresh() {
     clearTimeout(timer);
@@ -158,33 +184,43 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
     }
   };
 
-  async function start() {
+  refreshButton.onclick = () => start(true);
+
+  async function start(oneTime = false) {
     await openId.ready;
     if (!pageActive || logout.disabled) return;
     loadSettings();
-    if (!settings.enabled) return;
-    scheduleRefresh();
+    if (!oneTime && !settings.enabled) return;
+    if (!oneTime) scheduleRefresh();
     if (manual || automatic) return;
+    if (oneTime && Date.now() < readyAt) return;
     const byAccount = openId.connected;
     if (!byAccount && !settings.key) {
+      if (oneTime) return open("정보 갱신을 위해 넥슨ID로 로그인하거나 개인 API 키를 등록해 주세요.");
       autoStatus.textContent = "넥슨에 다시 로그인하면 자동 갱신을 이어갈 수 있어요.";
       renderSettings();
       return;
     }
     const raids = getRaids();
     if (!raids.length) {
+      if (oneTime) return showRefresh("갱신할 미격파 보스가 없어요.");
       autoStatus.textContent = "자동 갱신할 미격파 보스가 없어요.";
       return;
     }
+    if (oneTime) readyAt = Date.now() + cooldown;
+    const report = (message, pending = false) => {
+      if (oneTime) showRefresh("정보 갱신 " + message, pending);
+      else autoStatus.textContent = "자동 갱신 " + message;
+    };
     const run = new AbortController();
     const key = settings.key;
     automatic = run;
     renderSettings();
-    autoStatus.textContent = "자동 갱신 중이에요…";
+    report("중이에요…", true);
     const stillEnabled = () => {
       if (run.signal.aborted) return false;
       const saved = readSettings();
-      return saved.enabled && saved.key === key;
+      return (oneTime || saved.enabled) && saved.key === key;
     };
     try {
       const result = await fetchSchedulerChanges({
@@ -192,7 +228,7 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
         request: byAccount ? openId.request(run.signal) : undefined,
         onProgress: (index, count) => {
           if (!run.signal.aborted)
-            autoStatus.textContent = "자동 갱신 중 · " + index + "/" + count;
+            report("중 · " + index + "/" + count, true);
         },
       });
       if (!stillEnabled()) return;
@@ -201,12 +237,12 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
         : [];
       if (!stillEnabled()) return;
       const skipped = result.unavailable.length;
-      autoStatus.textContent = result.checked
-        ? "자동 갱신 · " + (changed?.length || 0) + "건 반영" +
+      report(result.checked
+        ? "· " + (changed?.length || 0) + "건 반영" +
           (skipped ? " · " + skipped + "명 확인 불가" : "")
-        : "자동 갱신 확인 불가 · " + (result.unavailable[0] || "조회 대상 없음");
+        : "확인 불가 · " + (result.unavailable[0] || "조회 대상 없음"));
     } catch (error) {
-      if (stillEnabled()) autoStatus.textContent = "자동 갱신 · " + schedulerError(error);
+      if (stillEnabled()) report("· " + schedulerError(error));
     } finally {
       if (automatic === run) {
         automatic = undefined;
