@@ -14,6 +14,7 @@ import { setupHistory } from "./history-view.js";
 import { setupSettingsTransfer } from "./settings-transfer-view.js";
 import { setupSchedulerImport } from "./scheduler-import-view.js";
 import { setupSchedulerSync } from "./scheduler-sync-view.js";
+import { mergeProfiles } from "./scheduler.js";
 import { setupNexonOpenId } from "./nexon-open-id.js";
 import { setupEarningsMotion } from "./earnings-motion.js";
 import { formatMeso } from "./meso-format.js";
@@ -1439,6 +1440,14 @@ const records = setupRecords({
 });
 const openId = setupNexonOpenId();
 const schedulerSync = setupSchedulerSync({
+  getCharacters: () => state.parties,
+  saveProfiles: async (profiles, shouldApply) => {
+    let count = 0;
+    await update((fresh, now) => {
+      if (shouldApply()) count = mergeProfiles(fresh, profiles, now);
+    });
+    return count;
+  },
   getRaids: () => plannedRaids(state).filter((raid) => !raid.done),
   apply: (entries, options) => {
     if (!options?.automatic) setInteraction("check");

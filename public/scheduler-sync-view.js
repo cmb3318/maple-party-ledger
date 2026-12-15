@@ -1,4 +1,6 @@
-import { fetchSchedulerChanges, schedulerError } from "./scheduler.js";
+import {
+  fetchSchedulerChanges, refreshProfiles, schedulerError, schedulerRequest, schedulerRoster,
+} from "./scheduler.js";
 
 const storageKey = "maple-party-ledger.scheduler-sync.v1";
 const refreshInterval = 5 * 60 * 1000;
@@ -17,7 +19,7 @@ function readSettings() {
   return defaults;
 }
 
-export function setupSchedulerSync({ getRaids, apply, openId, el }) {
+export function setupSchedulerSync({ getRaids, getCharacters, saveProfiles, apply, openId, el }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $("syncDialog");
   const input = $("syncKey");
@@ -195,15 +197,16 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
     if (manual || automatic) return;
     if (oneTime && Date.now() < readyAt) return;
     const byAccount = openId.connected;
-    if (!byAccount && !settings.key) {
-      if (oneTime) return open("정보 갱신을 위해 넥슨ID로 로그인하거나 개인 API 키를 등록해 주세요.");
+    const connected = byAccount || Boolean(settings.key);
+    if (!connected && !oneTime) {
       autoStatus.textContent = "넥슨에 다시 로그인하면 자동 갱신을 이어갈 수 있어요.";
       renderSettings();
       return;
     }
     const raids = getRaids();
-    if (!raids.length) {
-      if (oneTime) return showRefresh("갱신할 미격파 보스가 없어요.");
+    const characters = oneTime ? [...getCharacters()] : [];
+    if (oneTime && !characters.length) return showRefresh("등록된 캐릭터가 없어요.");
+    if (!oneTime && !raids.length) {
       autoStatus.textContent = "자동 갱신할 미격파 보스가 없어요.";
       return;
     }
@@ -222,10 +225,31 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
       const saved = readSettings();
       return (oneTime || saved.enabled) && saved.key === key;
     };
+    const request = byAccount ? openId.request(run.signal) : schedulerRequest(key, run.signal);
+    let roster;
+    let summary = "";
     try {
+      if (oneTime) {
+        let rosterError;
+        if (connected) {
+          try { roster = await schedulerRoster(request); }
+          catch (error) { rosterError = schedulerError(error); }
+        }
+        if (!stillEnabled()) return;
+        const profiles = await refreshProfiles({
+          characters, owned: roster ?? [], request, signal: run.signal,
+          onProgress: (index, count) => report("중 · 캐릭터 " + index + "/" + count, true),
+        });
+        if (!stillEnabled()) return;
+        const count = profiles.length ? await saveProfiles(profiles, stillEnabled) : 0;
+        if (!stillEnabled()) return;
+        summary = "· 레벨·이미지 " + count + "/" + characters.length + "명 · ";
+        if (!connected) return report(summary + "격파 갱신은 API 연동이 필요해요.");
+        if (rosterError) return report(summary + rosterError);
+        if (!raids.length) return report(summary + "미격파 보스 없음");
+      }
       const result = await fetchSchedulerChanges({
-        key, raids, signal: run.signal,
-        request: byAccount ? openId.request(run.signal) : undefined,
+        request, roster, raids: oneTime ? getRaids() : raids, signal: run.signal,
         onProgress: (index, count) => {
           if (!run.signal.aborted)
             report("중 · " + index + "/" + count, true);
@@ -237,12 +261,12 @@ export function setupSchedulerSync({ getRaids, apply, openId, el }) {
         : [];
       if (!stillEnabled()) return;
       const skipped = result.unavailable.length;
-      report(result.checked
-        ? "· " + (changed?.length || 0) + "건 반영" +
+      report((oneTime ? summary + "격파 " : "· ") + (result.checked
+        ? (changed?.length || 0) + "건 반영" +
           (skipped ? " · " + skipped + "명 확인 불가" : "")
-        : "확인 불가 · " + (result.unavailable[0] || "조회 대상 없음"));
+        : "확인 불가 · " + (result.unavailable[0] || "조회 대상 없음")));
     } catch (error) {
-      if (stillEnabled()) report("· " + schedulerError(error));
+      if (stillEnabled()) report((summary || "· ") + schedulerError(error));
     } finally {
       if (automatic === run) {
         automatic = undefined;

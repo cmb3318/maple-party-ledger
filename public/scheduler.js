@@ -220,6 +220,77 @@ export async function scanSchedulerCharacters({
 
 export const schedulerPause = () => new Promise((resolve) => setTimeout(resolve, 270));
 
+function matchingOwners(owned, character) {
+  const world = character.profile?.world;
+  return owned.filter((owner) =>
+    normalize(owner.character_name) === normalize(character.name) &&
+    (!world || normalize(owner.world_name) === normalize(world)));
+}
+
+export async function refreshProfiles({ characters, owned, request, signal, onProgress, fetcher = fetch }) {
+  const profiles = [];
+  for (const [index, character] of characters.entries()) {
+    signal.throwIfAborted();
+    onProgress(index + 1, characters.length);
+    const matches = matchingOwners(owned, character);
+    if (matches.length > 1) continue;
+    const [owner] = matches;
+    let data;
+    try {
+      if (owner) {
+        const basic = await request("character/basic", { ocid: owner.ocid });
+        if (normalize(basic.character_name) !== normalize(owner.character_name) ||
+            normalize(basic.world_name) !== normalize(owner.world_name)) continue;
+        data = {
+          name: owner.character_name, world: owner.world_name,
+          job: basic.character_class || owner.character_class,
+          level: basic.character_level || owner.character_level, image: basic.character_image,
+        };
+      } else {
+        const params = new URLSearchParams({ name: character.name, refresh: "1" });
+        const response = await fetcher("/api/character?" + params, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]), cache: "no-store",
+        });
+        if (!response.ok) continue;
+        data = await response.json();
+      }
+    } catch {
+      signal.throwIfAborted();
+      if (owner) data = { name: owner.character_name, world: owner.world_name, level: owner.character_level };
+    } finally {
+      if (!signal.aborted && index + 1 < characters.length) await schedulerPause();
+    }
+    if (!data || normalize(data.name) !== normalize(character.name) || !data.world ||
+        (character.profile?.world && normalize(character.profile.world) !== normalize(data.world))) continue;
+    const level = Number(data.level);
+    const image = safeImage(data.image);
+    if (!image && !(level > 0)) continue;
+    profiles.push({
+      name: character.name, world: data.world, job: data.job || "",
+      level: Number.isInteger(level) && level > 0 ? level : null, image,
+      previousFetch: character.profile?.fetchedAt,
+    });
+  }
+  return profiles;
+}
+
+export function mergeProfiles(state, profiles, now) {
+  let updated = 0;
+  for (const profile of profiles) {
+    const character = state.parties.find((entry) => entry.name === profile.name);
+    const old = character?.profile;
+    if (!character || old?.fetchedAt !== profile.previousFetch ||
+        (old?.world && normalize(old.world) !== normalize(profile.world))) continue;
+    character.profile = {
+      name: character.name, world: profile.world, job: profile.job || old?.job || "",
+      level: profile.level || old?.level || null, image: profile.image || old?.image || "",
+      fetchedAt: profile.image ? now : old?.fetchedAt ?? now,
+    };
+    if (profile.image && profile.level) updated++;
+  }
+  return updated;
+}
+
 export async function fetchSchedulerChanges({
   key,
   raids,
@@ -227,8 +298,9 @@ export async function fetchSchedulerChanges({
   onProgress,
   fetcher = fetch,
   request = schedulerRequest(key, signal, fetcher),
+  roster,
 }) {
-  const owned = await schedulerRoster(request);
+  const owned = roster ?? await schedulerRoster(request);
   const groups = new Map();
   for (const raid of raids) {
     if (!groups.has(raid.character.name)) groups.set(raid.character.name, []);
@@ -239,14 +311,7 @@ export async function fetchSchedulerChanges({
   for (const [name, plans] of groups) {
     signal.throwIfAborted();
     onProgress(++current, groups.size);
-    const world = plans[0].character.profile?.world;
-    const matches = owned.filter(
-      (character) =>
-        character &&
-        typeof character.ocid === "string" &&
-        normalize(character.character_name) === normalize(name) &&
-        (!world || normalize(character.world_name) === normalize(world)),
-    );
+    const matches = matchingOwners(owned, plans[0].character);
     if (matches.length !== 1) {
       result.unavailable.push(
         name +

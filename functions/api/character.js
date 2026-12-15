@@ -84,7 +84,7 @@ export async function onRequest(context) {
   const cacheURL = new URL("/api/character", url.origin);
   cacheURL.searchParams.set("name", name.toLowerCase());
   try {
-    const cached = await cache?.match(cacheURL.href);
+    const cached = url.searchParams.get("refresh") === "1" ? null : await cache?.match(cacheURL.href);
     if (cached) return reply(await cached.json());
     if (!allowLookup(request.headers.get("CF-Connecting-IP")))
       return failure("잠시 쉬었다 다시 조회해 주세요.", 429, {

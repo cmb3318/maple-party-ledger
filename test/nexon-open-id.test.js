@@ -46,6 +46,7 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
     };
     const env = {
       NEXON_SESSIONS: binding, NEXON_OPEN_ID_ORIGIN: origin,
+      NEXON_API_KEY: "example-appearance-key",
       NEXON_OPEN_ID_CLIENT_ID: "client-example",
       NEXON_OPEN_ID_CLIENT_SECRET: "client-secret-example",
     };
@@ -90,6 +91,13 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
         return Response.json({ result: {
           token_type: issued.token_type, access_token: issued.access_token, refresh_token: issued.refresh_token,
         } });
+      }
+      if (url.endsWith("/character/basic?ocid=private-character")) {
+        assert.equal(init.headers["x-nxopen-api-key"], env.NEXON_API_KEY);
+        return Response.json({
+          character_name: "테스트", world_name: "루나", character_level: 281,
+          character_image: "https://open.api.nexon.com/static/maplestory/character/look/new.png",
+        });
       }
       assert.match(init.headers.Authorization, /^Bearer private-access-\d+$/);
       if (url.endsWith("/userinfo")) return Response.json({
@@ -148,6 +156,10 @@ test("Nexon authorization, scoped lookup, refresh and logout work without exposi
     assert.doesNotMatch(JSON.stringify(roster), /private-account|private-character/);
     const [{ character_list: [owner] }] = roster.account_list;
     const lookup = "?ocid=" + encodeURIComponent(owner.ocid);
+    const appearance = await (await request("appearance", lookup, session)).json();
+    assert.equal(appearance.character_level, 281);
+    assert.match(appearance.character_image, /new\.png$/);
+    assert.doesNotMatch(JSON.stringify(appearance), /private-character|example-appearance-key/);
     const scheduler = await (await request("scheduler", lookup, session)).json();
     assert.equal(scheduler.boss_contents[0].complete_flag, true);
     assert.doesNotMatch(JSON.stringify(scheduler), /private-extra/);

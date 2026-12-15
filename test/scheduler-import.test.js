@@ -1,7 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newParty, period } from "../public/model.js";
-import { schedulerPlan, schedulerRoster, scanSchedulerCharacters } from "../public/scheduler.js";
+import { schedulerPlan, schedulerRoster, scanSchedulerCharacters, refreshProfiles, mergeProfiles } from "../public/scheduler.js";
+
+test("manual profile refresh preserves cached artwork and newer concurrent edits", async () => {
+  const character = {
+    name: "테스트", targets: [], profile: { world: "루나", level: 260, image: "old", fetchedAt: 10 },
+  };
+  const state = { parties: [character] };
+  const options = {
+    characters: state.parties,
+    owned: [{ character_name: "테스트", world_name: "루나", character_level: 270, ocid: "private" }],
+    signal: new AbortController().signal, onProgress() {},
+  };
+  const partial = await refreshProfiles({ ...options, request: async () => { throw new Error("offline"); } });
+  assert.equal(mergeProfiles(state, partial, 20), 0);
+  assert.equal(character.profile.level, 270);
+  assert.equal(character.profile.image, "old");
+  assert.equal(character.profile.fetchedAt, 10);
+  const profiles = await refreshProfiles({ ...options, request: async () => ({
+    character_name: "테스트", world_name: "루나", character_level: 271,
+    character_image: "https://open.api.nexon.com/static/maplestory/character/look/new.png",
+  }) });
+  assert.equal(profiles[0].level, 271);
+  assert.ok(!JSON.stringify(profiles).includes("private"));
+  character.profile.fetchedAt = 30;
+  assert.equal(mergeProfiles(state, profiles, 40), 0);
+  assert.equal(character.profile.image, "old");
+  state.parties = [];
+  assert.equal(mergeProfiles(state, profiles, 40), 0);
+  assert.equal(state.parties.length, 0);
+});
 import { applySchedulerImport, previewSchedulerImport } from "../public/scheduler-import.js";
 
 const now = Date.parse("2026-11-27T10:00:00+09:00");

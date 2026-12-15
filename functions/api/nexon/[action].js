@@ -265,7 +265,10 @@ async function characterLookup(action, url, session, key, env, db) {
       normalized(response.world_name) !== normalized(owner.world))
     throw new ProviderError(502);
   const character = { character_name: owner.name, world_name: owner.world };
-  if (!scheduler) return json({ ...character, character_image: safeImage(response.character_image) });
+  if (!scheduler) return json({
+    ...character, character_image: safeImage(response.character_image),
+    character_level: Number(response.character_level) || null,
+  });
   if (!Array.isArray(response.boss_contents)) throw new ProviderError(502);
   return json({ ...character, date: response.date, boss_contents: response.boss_contents.map((item) => ({
     content_name: item?.content_name, cycle: item?.cycle, difficulty: item?.difficulty,
