@@ -2328,6 +2328,7 @@ button[data-raid].drag-selected::before {
 }
 .check-details {
   grid-column: 2 / -1;
+  align-items: center;
   display: flex;
   gap: 0.12rem 0.48rem;
   flex-wrap: wrap;
@@ -2338,6 +2339,47 @@ button[data-raid].drag-selected::before {
   color: var(--team-ink, var(--ink));
   overflow-wrap: anywhere;
   min-width: 0;
+}
+.drop-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  --drop-size: 17px;
+}
+.drop-badges img {
+  width: var(--drop-size);
+  height: var(--drop-size);
+  object-fit: contain;
+  background: #101119b3;
+  box-shadow: inset 0 -1px #f2bf7e80;
+}
+.check-details .drop-badges { margin-inline-start: auto; }
+.tm-label > .drop-badges {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  flex-wrap: nowrap;
+}
+.drop-tooltip {
+  position: fixed;
+  z-index: 110;
+  pointer-events: none;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-width: min(21rem, calc(100vw - 16px));
+  padding: .45rem .65rem;
+  color: var(--ink);
+  background: var(--well);
+  box-shadow: inset 2px 0 var(--amber), 0 4px 14px #0009;
+  font-size: .8rem;
+}
+.drop-tooltip::first-line { color: var(--amber); font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .drop-badges img { transition: transform .14s ease-out; }
+  .drop-badges img:hover { transform: scale(1.12); }
+  .drop-tooltip:not([hidden]) { animation: dialog-in .12s ease-out; }
 }
 .check-row .raid-note {
   white-space: normal;

@@ -1,3 +1,5 @@
+import { renderDropBadges } from "./drop-badges.js";
+
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
   node.className = className;
@@ -88,7 +90,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     label.append(image, text, check);
     const children = el("div", "tile-children");
     tile.append(contextButton, label, children);
-    const entry = { tile, label, image, name, badge, amount, check, children, contextButton };
+    const entry = { tile, label, image, name, badge, amount, check, children, contextButton, text };
     contextButton.onclick = () => setZoom(entry.context.id);
 
     label.addEventListener("click", (event) => {
@@ -115,6 +117,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
       }
     });
     label.addEventListener("pointermove", (event) => {
+      if (event.target.dataset.dropInfo) return hideTooltip();
       if (event.pointerType !== "touch" && !event.buttons)
         showTooltip(event.clientX, event.clientY, entry);
     });
@@ -169,6 +172,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     children.classList.toggle("tile-leaves", packsParties || Boolean(node.children?.[0]?.raid));
     const detail = describe(entry.path).replaceAll("\n", ", ");
     label.setAttribute("aria-label", detail + ", " + (node.actionLabel ?? "그룹 확대"));
+    renderDropBadges(entry.text, node.raid);
     if (checkable) {
       label.dataset.raid = node.raidKey;
       label.dataset.focus = "check-" + node.raidKey;

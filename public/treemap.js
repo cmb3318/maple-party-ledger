@@ -1,3 +1,5 @@
+import { renderDropBadges } from "./drop-badges.js";
+
 /** Compute a non-overlapping squarified tiling, preserving fractional area. */
 export function squarify(items, bounds) {
   if (!(bounds.width > 0 && bounds.height > 0)) return [];
@@ -131,6 +133,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       }
     });
     label.addEventListener("pointermove", event => {
+      if (event.target.dataset.dropInfo) return hide();
       if (event.pointerType !== "touch") show(event.clientX, event.clientY, entry);
     });
     label.addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && owner === entry) hide(); });
@@ -188,6 +191,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     label.disabled = false;
     delete label.dataset.loot;
     node.decorateDrop?.(label, node.raid);
+    renderDropBadges(label, node.raid, box);
   }
   function updateNav(path) {
     const signature = JSON.stringify(path.map(node => [node.id, node.name]));

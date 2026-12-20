@@ -12,6 +12,7 @@ import { setupRecords } from "./records.js";
 import { captureHistory } from "./history-data.js";
 import { setupHistory } from "./history-view.js";
 import { setupDrops } from "./drops.js";
+import { attachDropBadges, renderDropBadges, setupDropTooltip } from "./drop-badges.js";
 import { setupSettingsTransfer } from "./settings-transfer-view.js";
 import { setupSchedulerImport } from "./scheduler-import-view.js";
 import { setupSchedulerSync } from "./scheduler-sync-view.js";
@@ -143,6 +144,7 @@ const cardOrder = setupCardOrder(board, (id, targetId) =>
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const layoutMotion = setupLayoutMotion(board, treemapBoard, tileBoard, reduceMotion);
 const raidViews = $("raidViews");
+const hideDropTooltip = setupDropTooltip(raidViews);
 const boardMotion = setupBoardMotion(raidViews);
 let selectionTime;
 const sound = setupUiSound($("toggleUiSound"), $("soundVolume"), $("soundPercent"));
@@ -404,6 +406,7 @@ function raidRow(raid, grouping, now) {
     sizeTag.dataset.motionField = "size";
     details.append(partyTag, sizeTag);
     line.append(mark, identity, details, el("span", formatMeso(value), "value"));
+    if (raid.drops) renderDropBadges(details, raid);
     if (note) line.append(el("span", note, "raid-note"));
     return line;
   }
@@ -834,6 +837,7 @@ function render({
   separatePeriods = false,
 } = {}) {
   layoutMotion.finish();
+  hideDropTooltip();
   cardOrder.reset();
   selection.interrupt();
   const previous = boardMotion.capture(
@@ -860,6 +864,7 @@ function render({
   $("openBulk").disabled = !state.parties.length;
   const focus = document.activeElement?.dataset.focus;
   const raids = plannedRaids(state, now);
+  if (interaction === "check") attachDropBadges(raids, state, now);
   const { weekly, monthly } = totals(raids);
   const range = period("weekly", now);
   const month = period("monthly", now);

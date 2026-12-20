@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bosses, newParty, period, recordClear } from "../public/model.js";
+import { bosses, newParty, period, recordClear, plannedRaids } from "../public/model.js";
+import { attachDropBadges } from "../public/drop-badges.js";
 import { readFileSync } from "node:fs";
 import { dropItems } from "../public/drop-items.js";
 import { captureHistory, historyAnalysis, historyPeriods } from "../public/history-data.js";
@@ -25,6 +26,33 @@ test("all boss difficulties have loot choices backed by local PNGs", () => {
 const start = at("2026-11-19T00:00:00");
 const end = at("2026-11-26T00:00:00");
 const monthEnd = at("2026-12-01T00:00:00");
+test("loot badges aggregate by character and boss and expire on the boss cycle", () => {
+  const state = fixture();
+  state.experimentalDrops = true;
+  const other = newParty("다른캐릭터");
+  other.targets = ["lotus"];
+  state.parties.push(other);
+  const add = (boss, note) => assert.ok(saveDrop(state, start, period("weekly", start).key, {
+    character: "기록검증", boss, item: "루즈 컨트롤 머신 마크", quantity: 2, note,
+  }));
+  add("스우", "첫 기록");
+  add("스우", "두 번째");
+  add("검은 마법사", "월간");
+  const badges = (now) => {
+    const raids = plannedRaids(state, now);
+    attachDropBadges(raids, state, now);
+    return raids.filter(raid => raid.drops).flatMap(raid => raid.drops);
+  };
+  const items = badges(start);
+  assert.equal(items.length, 2);
+  const lotus = items.find(item => item.quantity === 4);
+  assert.ok(lotus.icon);
+  assert.deepEqual([...lotus.notes], ["첫 기록", "두 번째"]);
+  assert.deepEqual(badges(end).map(item => [...item.notes]), [["월간"]]);
+  assert.deepEqual(badges(monthEnd), []);
+  state.experimentalDrops = false;
+  assert.deepEqual(badges(start), []);
+});
 const clear = (state, bossId, cycle, now) => recordClear(state, {
   name: "기록검증", bossId, periodKey: period(cycle, now).key, done: true,
 }, now);
