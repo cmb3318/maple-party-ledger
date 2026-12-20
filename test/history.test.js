@@ -3,7 +3,8 @@ import test from "node:test";
 import { newParty, period, recordClear } from "../public/model.js";
 import { captureHistory, historyAnalysis, historyPeriods } from "../public/history-data.js";
 import { chartValues } from "../public/history-chart.js";
-import { historyWorkbook } from "../public/history-xlsx.js";
+import { historyWorkbook, dropWorkbook } from "../public/history-xlsx.js";
+import { saveDrop, dropRecords } from "../public/history-data.js";
 
 const at = (date) => Date.parse(date + "+09:00");
 const start = at("2026-11-19T00:00:00");
@@ -17,6 +18,31 @@ function fixture() {
   character.targets = ["lotus", "blackmage"];
   return { version: 1, active: character.name, parties: [character], squads: [] };
 }
+
+test("loot survives later boss checks, weekly reset and disabled experiments, with a separate workbook", async () => {
+  const state = fixture();
+  const key = period("weekly", start).key;
+  const entry = { character: "기록검증", item: "몽환의 벨트", quantity: 2, boss: "루시드", note: "=A1&<" };
+  assert.equal(saveDrop(state, start, key, entry), false);
+  state.experimentalDrops = true;
+  assert.equal(saveDrop(state, end - 2000, key, entry), true);
+  const [saved] = dropRecords(state);
+  assert.ok(saveDrop(state, end - 1500, key, { ...entry, id: saved.id, quantity: 3 }));
+  clear(state, "lotus", "weekly", end - 1000);
+  captureHistory(state, end - 1000);
+  captureHistory(state, end);
+  assert.equal(saveDrop(state, end, key, saved, true), false);
+  state.experimentalDrops = false;
+  assert.equal(dropRecords(state, period("weekly", end).key).length, 0);
+  const records = dropRecords(state, key);
+  assert.equal(records[0].at, end - 2000);
+  assert.equal(records[0].quantity, 3);
+  const xml = await dropWorkbook(records).text();
+  assert.match(xml, /sheet name="물욕템"/);
+  assert.match(xml, /몽환의 벨트/);
+  assert.match(xml, /=A1&amp;&lt;/);
+  assert.doesNotMatch(xml, /sheet2.xml|<f>/);
+});
 
 test("last pre-midnight snapshot remains intact after a closed-browser gap", () => {
   const state = fixture();

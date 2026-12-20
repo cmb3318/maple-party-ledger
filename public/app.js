@@ -11,6 +11,7 @@ import { bossIcon, portrait } from "./raid-images.js";
 import { setupRecords } from "./records.js";
 import { captureHistory } from "./history-data.js";
 import { setupHistory } from "./history-view.js";
+import { setupDrops } from "./drops.js";
 import { setupSettingsTransfer } from "./settings-transfer-view.js";
 import { setupSchedulerImport } from "./scheduler-import-view.js";
 import { setupSchedulerSync } from "./scheduler-sync-view.js";
@@ -632,7 +633,9 @@ function characterCard(character, raids, now, sortable, suffix = "") {
     now,
     orderId: sortable ? character.name : "",
   });
-  body.append(miniTotal(raids));
+  const total = miniTotal(raids);
+  if (state.experimentalDrops) total.append(drops.shortcut(character.name));
+  body.append(total);
   if (!raids.length)
     body.append(el("p", "설정 모드에서 갈 보스를 골라 주세요.", "empty"));
   for (const cycle of ["weekly", "monthly"]) {
@@ -1016,6 +1019,7 @@ function render({
   scheduleReset(range, month, period("daily", now));
   records.render(raids, now);
   analytics.render(now);
+  drops.render(now);
   if (focus)
     (showTiles ? tileBoard : showTreemap ? treemapBoard : board)
       .querySelector('[data-focus="' + CSS.escape(focus) + '"]')
@@ -1456,6 +1460,7 @@ const schedulerSync = setupSchedulerSync({
   openId,
   el,
 });
+const drops = setupDrops({ getState: () => state, update, button, el });
 const analytics = setupHistory({
   getState: () => state,
   canSave: () => !temporary,

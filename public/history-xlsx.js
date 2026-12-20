@@ -120,6 +120,17 @@ function workbook(sheets) {
 }
 
 const dateKST = (value) => new Date(value + 32400000).toISOString().slice(0, 10);
+export function dropWorkbook(records) {
+  const rows = records.map(({ week, at, character, boss, item, quantity, note }) => [
+    week, new Date(at + 32400000).toISOString().slice(0, 19).replace("T", " "),
+    character, boss, item, quantity, note,
+  ]);
+  return workbook([["물욕템", sheet(
+    ["주차 시작일", "기록 시각 (한국 시간)", "캐릭터", "보스", "물욕템", "수량", "메모"],
+    rows, [16, 25, 20, 23, 34, 10, 42],
+  )]]);
+}
+
 export function historyWorkbook(periods, { cycle, scope, missed }) {
   const daily = cycle === "daily";
   const cycleName = { daily: "일일", weekly: "주간", monthly: "월간" }[cycle];

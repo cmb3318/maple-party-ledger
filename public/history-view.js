@@ -331,6 +331,7 @@ export function setupHistory({ getState, canSave, openQuick, el, button, bossIco
     selector.replaceChildren(...[...byPeriod].reverse().map((item) =>
       new Option(length(item, cycle) + " · " + historyStatus[item.status], item.key)));
     selector.value = current.key;
+    $("historyDrops").hidden = !state.experimentalDrops || cycle !== "weekly";
     overview(current, byPeriod[index - 1]);
     const itemCount = Object.keys(state.history?.[cycle] ?? {}).length;
     $("historyStorage").textContent = cycleLabel[cycle] + " " +

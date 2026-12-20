@@ -60,10 +60,40 @@ export function captureHistory(state, now = Date.now()) {
     if (saved?.at > now) continue;
     if (saved && !saved.partial && JSON.stringify(saved.rows) === JSON.stringify(rows))
       continue;
-    collection[key] = { at: now, rows };
+    collection[key] = { ...saved, at: now, rows };
+    delete collection[key].partial;
     changed = true;
   }
   return changed;
+}
+
+export function saveDrop(state, now, week, entry, remove = false) {
+  if (!state.experimentalDrops || period("weekly", now).key !== week) return false;
+  captureHistory(state, now);
+  const snapshot = archive(state)?.weekly[week];
+  if (!snapshot) return false;
+  const drops = snapshot.drops ?? [];
+  const index = drops.findIndex((drop) => drop.id === entry.id);
+  if (remove) {
+    if (index < 0) return false;
+    drops.splice(index, 1);
+  } else {
+    if (!state.parties.some((p) => p.name === entry.character) || !entry.item.trim() ||
+        !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 9999) return false;
+    if (entry.id && index < 0) return false;
+    if (index < 0) drops.push({ ...entry, id: crypto.randomUUID(), at: now });
+    else drops[index] = { ...entry, at: drops[index].at };
+  }
+  snapshot.drops = drops;
+  snapshot.at = now;
+  return true;
+}
+
+export function dropRecords(state, week = "") {
+  return Object.entries(archive(state)?.weekly ?? {})
+    .filter(([key]) => !week || week === key)
+    .flatMap(([key, snapshot]) => (snapshot.drops ?? []).map((drop) => ({ ...drop, week: key })))
+    .sort((a, b) => b.at - a.at);
 }
 
 export function historyPeriods(state, cycle, range, now = Date.now()) {

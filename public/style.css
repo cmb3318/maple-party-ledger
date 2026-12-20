@@ -751,6 +751,7 @@ dialog,
   box-shadow: 0 6px 18px #0c0c16b0;
 }
 .mini-total {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 0.44rem;
@@ -760,6 +761,29 @@ dialog,
 }
 .card-content > .mini-total:not(:empty) {
   padding: 0 0.58rem 0.38rem;
+}
+.drop-shortcut {
+  margin-left: auto;
+  padding: .1rem .35rem;
+  font-size: .75rem;
+  color: var(--amber);
+  background: #f2bf7e12;
+}
+#dropDialog { width: min(34rem, calc(100% - 1.25rem)); --glow: var(--amber); }
+#dropForm { margin-block: .75rem; }
+.drop-fields { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: .45rem; }
+.drop-tools, #dropList li { display: flex; gap: .35rem; align-items: center; }
+.drop-tools { flex-wrap: wrap; }
+.drop-tools select { flex: 1 1 11rem; }
+#dropStatus { font-size: .8rem; }
+#dropList { padding: 0; margin: .55rem 0 0; }
+#dropList li { padding: .5rem; background: var(--panel-2); margin-top: .25rem; font-size: .83rem; }
+#dropList li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#dropList small { display: block; font-size: .75rem; }
+#dropList button { padding: .28rem .4rem; font-size: .75rem; }
+#dropList b, #openDrops { color: var(--amber); }
+@media (prefers-reduced-motion: no-preference) {
+  #dropList li { animation: dialog-in .16s ease-out; }
 }
 .section-title {
   padding: 0.24rem 0.58rem;

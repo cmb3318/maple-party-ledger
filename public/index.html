@@ -95,6 +95,7 @@
             <button type="button" id="showTreemap" data-layout="treemap" aria-pressed="false" aria-controls="treemapBoard">비례 영역</button>
           </div>
           <button id="showPrices">결정석 가격표</button>
+          <button id="openDrops" type="button" aria-haspopup="dialog" hidden>물욕템</button>
           <button id="openSync" type="button" aria-haspopup="dialog">API 키 연동</button>
           <button id="refreshScheduler" type="button" title="등록 캐릭터의 레벨·이미지와 넥슨 스케줄러 격파 기록 갱신">정보 갱신</button>
         </div>
@@ -168,6 +169,7 @@
           </div>
         </div>
         <div class="footer-actions">
+          <label class="hide-done"><input type="checkbox" id="experimentalDrops" />실험적 기능 · 물욕템</label>
           <div class="sound-controls" hidden>
             <button id="toggleUiSound" type="button" aria-pressed="true">효과음</button>
             <input id="soundVolume" type="range" min="0" max="100" value="70" aria-label="효과음 음량" />
@@ -178,6 +180,33 @@
         </div>
       </footer>
     </main>
+    <dialog id="dropDialog" aria-labelledby="dropTitle">
+      <header class="dialog-head">
+        <h2 id="dropTitle">물욕템 기록</h2>
+        <button type="button" data-close>닫기</button>
+      </header>
+      <form id="dropForm">
+        <div class="pair">
+          <label>캐릭터<select id="dropCharacter" required></select></label>
+          <label>보스<select id="dropBoss"><option value="">선택 안 함</option></select></label>
+        </div>
+        <div class="drop-fields">
+          <label>아이템 이름<input id="dropItem" required maxlength="60" placeholder="예) 몽환의 벨트" /></label>
+          <label>수량<input id="dropQuantity" type="number" min="1" max="9999" value="1" required /></label>
+        </div>
+        <label>메모<input id="dropNote" maxlength="120" placeholder="선택 사항" /></label>
+        <div class="actions">
+          <button id="dropCancel" type="button" hidden>수정 취소</button>
+          <button id="dropSave" class="primary">이번 주에 추가</button>
+        </div>
+      </form>
+      <p id="dropStatus" role="status" class="muted"></p>
+      <div class="drop-tools">
+        <select id="dropWeek" aria-label="물욕템 조회 주차"></select>
+        <button id="dropExport" type="button">물욕템 Excel 저장 (.xlsx)</button>
+      </div>
+      <ul id="dropList"></ul>
+    </dialog>
     <dialog id="siteInfoDialog" class="utility-dialog" aria-labelledby="siteInfoTitle">
       <header class="dialog-head">
         <h2 id="siteInfoTitle">사이트 안내</h2>
@@ -276,6 +305,7 @@
         </div>
         <div class="history-actions">
           <button id="historyQuick" type="button">빠른 격파</button>
+          <button id="historyDrops" type="button" aria-haspopup="dialog" hidden>물욕템 기록</button>
           <button id="historyExport" class="primary" type="button">Excel 저장 (.xlsx)</button>
           <button type="button" data-close>닫기</button>
         </div>
