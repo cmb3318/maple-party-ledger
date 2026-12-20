@@ -1,4 +1,4 @@
-import { renderDropBadges } from "./drop-badges.js";
+import { isSingleTap, renderDropBadges } from "./drop-badges.js";
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -95,7 +95,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
 
     label.addEventListener("click", (event) => {
       if (entry.node.raid) {
-        if (event.detail <= 1) onToggleBoss(entry.node);
+        if (isSingleTap(event)) onToggleBoss(entry.node);
       } else if (event.detail === 0) {
         setZoom(id);
       }

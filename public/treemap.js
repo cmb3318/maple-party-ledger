@@ -1,4 +1,4 @@
-import { renderDropBadges } from "./drop-badges.js";
+import { isSingleTap, renderDropBadges } from "./drop-badges.js";
 
 /** Compute a non-overlapping squarified tiling, preserving fractional area. */
 export function squarify(items, bounds) {
@@ -111,7 +111,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       if (entry.action) {
         // A mouse double-click dispatches two clicks before dblclick. A boss
         // tile has one action, not two toggles followed by a zoom.
-        if (event.detail <= 1) onToggleBoss(node);
+        if (isSingleTap(event)) onToggleBoss(node);
       } else if (event.detail === 0) {
         setZoom(id);
       }

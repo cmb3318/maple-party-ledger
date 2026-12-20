@@ -2349,6 +2349,8 @@ button[data-raid].drag-selected::before {
   --drop-size: 17px;
 }
 .drop-badges img {
+  -webkit-touch-callout: none;
+  user-select: none;
   width: var(--drop-size);
   height: var(--drop-size);
   object-fit: contain;

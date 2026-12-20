@@ -56,26 +56,62 @@ export function renderDropBadges(host, raid, box) {
   host.append(strip);
 }
 
+const tapsAfterHold = new WeakSet();
+export function isSingleTap(event) {
+  return event.detail <= 1 || tapsAfterHold.has(event);
+}
+
 export function setupDropTooltip(board) {
   const tip = document.createElement("div");
   tip.className = "drop-tooltip";
   tip.setAttribute("role", "tooltip");
   tip.hidden = true;
   document.body.append(tip);
-  const hide = () => { tip.hidden = true; };
-  board.addEventListener("pointerover", (event) => {
-    const info = event.target.dataset.dropInfo;
-    if (!info || event.buttons || event.pointerType === "touch") return;
-    tip.textContent = info;
+  let timer, heldButton, nextTap;
+  const hide = () => {
+    clearTimeout(timer);
+    tip.hidden = true;
+  };
+  function show(icon) {
+    tip.textContent = icon.dataset.dropInfo;
     tip.hidden = false;
-    const rect = event.target.getBoundingClientRect();
+    const rect = icon.getBoundingClientRect();
     const left = Math.min(rect.left, innerWidth - tip.offsetWidth - 8);
     const above = rect.top - tip.offsetHeight - 6;
     tip.style.left = Math.max(8, left) + "px";
     tip.style.top = Math.max(8, above >= 8 ? above : Math.min(rect.bottom + 6, innerHeight - tip.offsetHeight - 8)) + "px";
+  }
+  board.addEventListener("pointerover", (event) => {
+    if (event.target.dataset.dropInfo && !event.buttons && event.pointerType !== "touch")
+      show(event.target);
   });
-  board.addEventListener("pointerout", hide);
-  board.addEventListener("pointerdown", hide);
+  board.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "touch") hide();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    hide();
+    nextTap = event.pointerType === "touch" && heldButton?.contains(event.target) ? heldButton : null;
+    heldButton = null;
+    const icon = event.target;
+    if (event.pointerType !== "touch" || !event.isPrimary || !icon.dataset.dropInfo || !board.contains(icon)) return;
+    timer = setTimeout(() => {
+      if (!icon.isConnected) return;
+      heldButton = icon.closest("button");
+      show(icon);
+    }, 450);
+  }, true);
+  document.addEventListener("pointerup", () => clearTimeout(timer), true);
+  document.addEventListener("pointercancel", hide, true);
+  board.addEventListener("contextmenu", (event) => {
+    if (event.target.dataset.dropInfo) event.preventDefault();
+  });
+  // Browsers may count a held touch as the first half of a double tap.
+  board.addEventListener("click", (event) => {
+    if (nextTap?.contains(event.target)) tapsAfterHold.add(event);
+    if (!heldButton?.contains(event.target) || !event.detail) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
   window.addEventListener("scroll", hide, { passive: true });
   window.addEventListener("resize", hide);
   window.addEventListener("blur", hide);
