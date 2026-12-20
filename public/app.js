@@ -91,6 +91,7 @@ const tiles = createTileBoard(tileBoard, {
 });
 function toggleVisualRaid({ raid }) {
   if (!raid) return;
+  if (interaction === "drops") return drops.openRaid(raid);
   if (interaction === "settings") openRaid(raid);
   else records.toggle(raid, !raid.done, period(raid.boss.cycle, selectionTime).key);
 }
@@ -356,18 +357,20 @@ function raidRow(raid, grouping, now) {
   const title = grouping === "bosses" ? character.name : boss.name;
   const name = el("b", title);
   name.title = title;
-  if (interaction === "check") {
+  if (interaction !== "settings") {
+    const recording = interaction === "drops";
     const displayed = period(boss.cycle, now).key;
     const line = button(
       "",
-      () => records.toggle(raid, !done, displayed),
-      "raid-row check-row" + (done ? " cleared" : ""),
+      () => recording ? drops.openRaid(raid) : records.toggle(raid, !done, displayed),
+      "raid-row check-row" + (done && !recording ? " cleared" : ""),
     );
     paintParty(line, squad);
     line.dataset.raid = key;
     line.dataset.motionKey = motionKey;
     line.dataset.focus = "check-" + key;
-    line.setAttribute("aria-pressed", done);
+    if (recording) drops.decorate(line, raid);
+    else line.setAttribute("aria-pressed", done);
     line.setAttribute(
       "aria-label",
       [
@@ -378,11 +381,12 @@ function raidRow(raid, grouping, now) {
         size + "인",
         note,
         formatMeso(value),
+        recording && (done ? "물욕템 기재" : "미격파"),
       ]
         .filter(Boolean)
         .join(" · "),
     );
-    const mark = el("span", done ? "✓" : "", "check-mark");
+    const mark = el("span", recording ? (line.dataset.loot || (done ? "+" : "")) : done ? "✓" : "", "check-mark");
     mark.setAttribute("aria-hidden", "true");
     const identity = el("span", "", "check-identity");
     const titleLine = el("span", "", "raid-title");
@@ -839,7 +843,9 @@ function render({
   if (previous && separatePeriods) raidViews.classList.add("period-motion");
   const now = Date.now();
   boardCards.clear();
+  if (!state.experimentalDrops && interaction === "drops") interaction = "check";
   document.body.dataset.interaction = interaction;
+  $("dropGuide").hidden = interaction !== "drops";
   document.querySelectorAll("[data-settings-only]").forEach((node) => {
     node.hidden = interaction !== "settings";
   });
@@ -927,7 +933,8 @@ function render({
     const items = showTreemap ? visible : tileOrder(visible);
     renderer.render(raidTreemap(items, mode, {
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
-      actionMode: interaction === "settings" ? "edit" : "check", separateMonthly,
+      actionMode: interaction === "settings" ? "edit" : interaction, separateMonthly,
+      decorateDrop: drops.decorate,
     }), { sync: layoutTransition || separatePeriods, resetZoom: separatePeriods });
     shownVisualRaids = visibleRaids(renderer.getVisibleNodes());
   } else if (separateMonthly) {

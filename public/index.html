@@ -113,7 +113,9 @@
             >
               설정 모드
             </button>
+            <button type="button" data-interaction="drops" id="dropMode" aria-pressed="false" hidden>물욕템 기재 모드</button>
           </div>
+          <span id="dropGuide" hidden><b>격파</b>한 보스를 눌러 기재 · <strong>기록 있음</strong></span>
           <div class="tools" data-check-only>
             <button type="button" id="startRaidSelection" aria-pressed="false" aria-controls="raidSelection">다중 선택</button>
             <button type="button" id="completeShown" disabled>화면에 보이는 모든 보스 완료</button>
@@ -190,8 +192,15 @@
           <label>캐릭터<select id="dropCharacter" required></select></label>
           <label>보스<select id="dropBoss"><option value="">선택 안 함</option></select></label>
         </div>
+        <div id="dropPicker" hidden>
+          <div class="drop-picker-head">
+            <span id="dropHint">아이콘을 누르면 바로 등록돼요.</span>
+            <select id="dropLevel" aria-label="드롭 난이도"></select>
+          </div>
+          <div id="dropChoices"></div>
+        </div>
         <div class="drop-fields">
-          <label>아이템 이름<input id="dropItem" required maxlength="60" placeholder="예) 몽환의 벨트" /></label>
+          <label>직접 입력<input id="dropItem" required maxlength="60" placeholder="목록에 없는 아이템 이름" /></label>
           <label>수량<input id="dropQuantity" type="number" min="1" max="9999" value="1" required /></label>
         </div>
         <label>메모<input id="dropNote" maxlength="120" placeholder="선택 사항" /></label>

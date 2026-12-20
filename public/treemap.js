@@ -181,10 +181,13 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     const detail = describe(entry.path).replaceAll("\n", ", ");
     label.setAttribute("aria-label", entry.action ? detail + ", " + node.actionLabel : detail);
     tile.classList.toggle("tm-action", entry.action);
-    if (entry.action && node.actionMode === "edit") label.setAttribute("aria-haspopup", "dialog");
+    if (entry.action && node.actionMode !== "check") label.setAttribute("aria-haspopup", "dialog");
     else label.removeAttribute("aria-haspopup");
-    if (entry.action && node.actionMode !== "edit") label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
+    if (entry.action && node.actionMode === "check") label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
     else label.removeAttribute("aria-pressed");
+    label.disabled = false;
+    delete label.dataset.loot;
+    node.decorateDrop?.(label, node.raid);
   }
   function updateNav(path) {
     const signature = JSON.stringify(path.map(node => [node.id, node.name]));

@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newParty, period, recordClear } from "../public/model.js";
+import { bosses, newParty, period, recordClear } from "../public/model.js";
+import { readFileSync } from "node:fs";
+import { dropItems } from "../public/drop-items.js";
 import { captureHistory, historyAnalysis, historyPeriods } from "../public/history-data.js";
 import { chartValues } from "../public/history-chart.js";
 import { historyWorkbook, dropWorkbook } from "../public/history-xlsx.js";
 import { saveDrop, dropRecords } from "../public/history-data.js";
 
 const at = (date) => Date.parse(date + "+09:00");
+test("all boss difficulties have loot choices backed by local PNGs", () => {
+  for (const boss of bosses) {
+    const items = dropItems[boss.id];
+    assert.equal(new Set(items.map(([name]) => name)).size, items.length);
+    for (const level of boss.levels)
+      assert.ok(items.some(([, , levels]) => levels.split(" ").includes(level)), boss.name + level);
+    for (const [, icon, levels] of items) {
+      assert.ok(levels.split(" ").every((level) => boss.levels.includes(level)));
+      const file = new URL("../public/drop-icons/" + icon + ".png", import.meta.url);
+      assert.equal(readFileSync(file).readUInt32BE(0), 0x89504e47);
+    }
+  }
+});
 const start = at("2026-11-19T00:00:00");
 const end = at("2026-11-26T00:00:00");
 const monthEnd = at("2026-12-01T00:00:00");

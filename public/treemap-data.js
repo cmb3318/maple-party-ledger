@@ -9,6 +9,7 @@ export function raidTreemap(raids, mode, {
   createBossIcon,
   partyColor,
   actionMode = "check",
+  decorateDrop,
   separateMonthly = false,
 }) {
   if (!separateMonthly) {
@@ -88,7 +89,9 @@ export function raidTreemap(raids, mode, {
               cleared: Boolean(raid.done),
               color: raid.squad ? partyColor(raid.squad) : undefined,
               actionMode,
-              actionLabel: actionMode === "edit" ? "보스 설정" : raid.done ? "격파 취소" : "격파 완료",
+              decorateDrop: actionMode === "drops" ? decorateDrop : undefined,
+              actionLabel: actionMode === "drops" ? (raid.done ? "물욕템 기재" : "미격파")
+                : actionMode === "edit" ? "보스 설정" : raid.done ? "격파 취소" : "격파 완료",
               badge: raid.level,
               detail: [
                 raid.character.name, raid.boss.name, raid.level, cycle,

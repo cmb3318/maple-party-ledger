@@ -135,7 +135,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
   function updateEntry(entry, node, context, packsParties) {
     const { tile, label, image, name, badge, amount, check, children, contextButton } = entry;
     const group = Boolean(node.children?.length);
-    const checkable = Boolean(node.raid && node.actionMode !== "edit");
+    const checkable = Boolean(node.raid && node.actionMode === "check");
     entry.node = node;
     entry.context = context;
     entry.path = paths.get(node.id);
@@ -182,6 +182,13 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     else label.removeAttribute("aria-haspopup");
     check.hidden = !node.raid;
     check.textContent = checkable ? (node.cleared ? "✓" : "□") : "✎";
+    label.disabled = false;
+    delete label.dataset.loot;
+    if (node.decorateDrop) {
+      node.decorateDrop(label, node.raid);
+      check.textContent = label.dataset.loot || "+";
+      check.hidden = !node.cleared;
+    }
   }
 
   function updateNav(path) {
