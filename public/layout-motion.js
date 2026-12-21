@@ -180,9 +180,96 @@ export function setupLayoutMotion(board, map, tiles, reduced) {
     else morphGroups(to, before, from === "treemap" && to === "list");
   }
 
+  // A group's path changes with the tab. Only the character/boss pair is stable.
+  function mapCells() {
+    if (map.hidden) return [];
+    return [...map.querySelectorAll(".tm-stage .tm-action")].map(element => ({
+      element, key: element.dataset.periodMotionKey, rect: element.getBoundingClientRect(),
+    }));
+  }
+  function captureMap() {
+    if (reduced.matches || !map.animate) return;
+    const cells = mapCells();
+    const before = {
+      height: viewport.getBoundingClientRect().height,
+      accent: getComputedStyle(map).getPropertyValue("--accent"),
+      cells: cells.map(({key, rect, element}) => {
+        const visible = rect.bottom > 0 && rect.top < innerHeight;
+        return {key, rect, copy: visible ? ghostOf(element) : null,
+          opacity: visible ? getComputedStyle(element).opacity : null};
+      }),
+    };
+    finish();
+    return before;
+  }
+
+  function regroup(before) {
+    if (!before || reduced.matches) return;
+    const layer = document.createElement("div");
+    layer.className = "layout-motion-overlay";
+    layer.inert = true;
+    layer.setAttribute("aria-hidden", "true");
+    layer.style.setProperty("--accent", before.accent);
+    document.body.append(layer);
+    const action = newRun(map, layer);
+    const cells = mapCells();
+    const targets = new Map(cells.map(cell => [cell.key, cell]));
+    const matched = new Set();
+    const duration = 540;
+    for (const {key, copy, rect, opacity} of before.cells) {
+      const target = targets.get(key);
+      if (!copy) {
+        if (target && target.rect.bottom > 0 && target.rect.top < innerHeight) {
+          matched.add(key);
+          const y = rect.bottom <= 0 ? -36 : 36;
+          play(action, target.element, [
+            {opacity: 0, transform: `translateY(${y}px) scale(.78)`},
+            {transform: "none"},
+          ], duration, 55);
+        }
+        continue;
+      }
+      Object.assign(copy.style, frame(rect), {opacity});
+      layer.append(copy);
+      if (!target || target.rect.bottom <= 0 || target.rect.top >= innerHeight) {
+        play(action, copy, [{}, {opacity: 0, transform: "scale(.78)"}], 230);
+        continue;
+      }
+      matched.add(key);
+      const end = target.rect;
+      const delay = clamp(end.left / innerWidth, 0, 1) * 55;
+      // Move the old label above the group boundaries, then reveal its new identity.
+      play(action, copy, [
+        {transform: "none", width: px(rect.width), height: px(rect.height)},
+        {opacity, offset: .68},
+        {transform: `translate(${end.left - rect.left}px, ${end.top - rect.top}px)`,
+          width: px(end.width), height: px(end.height), opacity: 0},
+      ], duration, delay);
+      play(action, target.element, [
+        {opacity: 0, transform: "scale(.94)"}, {opacity: 0, offset: .68}, {transform: "none"},
+      ], duration, delay);
+    }
+    for (const {element, key, rect} of cells) {
+      if (matched.has(key) || rect.bottom <= 0 || rect.top >= innerHeight) continue;
+      const delay = 65 + clamp(rect.top / innerHeight, 0, 1) * 100;
+      play(action, element, [
+        { opacity: 0, transform: "translateY(8px) scale(.84)" },
+        { transform: "scale(1.015)", offset: .78 }, { transform: "none" },
+      ], 360, delay);
+    }
+    const heads = map.hidden ? board.querySelectorAll(".empty-state") :
+      map.querySelectorAll(".tm-group > .tm-label, .tm-period");
+    for (const head of heads)
+      play(action, head, [{ opacity: 0, transform: "translateY(-6px)" }, { transform: "none" }], 320, 55);
+    const height = viewport.getBoundingClientRect().height;
+    if (Math.abs(height - before.height) > 2)
+      play(action, viewport, [{height: px(before.height)}, {height: px(height)}], duration);
+    settle(action);
+  }
+
   // Fixed-coordinate ghosts must never lag behind a scrolled or resized board.
   addEventListener("scroll", finish, {passive: true});
   addEventListener("resize", finish, {passive: true});
   reduced.addEventListener?.("change", finish);
-  return { captureSwitch, switchView, finish };
+  return { captureSwitch, switchView, captureMap, regroup, finish };
 }

@@ -835,6 +835,7 @@ function render({
   justCleared = false,
   morphControls = false,
   layoutTransition = false,
+  regroupMap = false,
   separatePeriods = false,
 } = {}) {
   layoutMotion.finish();
@@ -845,7 +846,7 @@ function render({
     (animateVisibility || morphControls || separatePeriods) && !reduceMotion.matches,
     { morphControls, separatePeriods },
   );
-  if (previous && separatePeriods) raidViews.classList.add("period-motion");
+  if ((previous && separatePeriods) || regroupMap) raidViews.classList.add("period-motion");
   const now = Date.now();
   boardCards.clear();
   if (!state.experimentalDrops && interaction === "drops") interaction = "check";
@@ -952,7 +953,7 @@ function render({
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
       actionMode: interaction === "settings" ? "edit" : interaction, separateMonthly,
       decorateDrop: drops.decorate,
-    }), { sync: layoutTransition || separatePeriods, resetZoom: separatePeriods });
+    }), { sync: layoutTransition || separatePeriods || regroupMap, resetZoom: separatePeriods || regroupMap });
     shownVisualRaids = visibleRaids(renderer.getVisibleNodes());
   } else if (separateMonthly) {
     const weeklyRaids = visible.filter((raid) => raid.boss.cycle !== "monthly");
@@ -1381,6 +1382,12 @@ $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
   if (!next || next === activeTab) return;
   activeTab = next;
+  if (layout === "treemap") {
+    const before = layoutMotion.captureMap();
+    render({ regroupMap: true });
+    layoutMotion.regroup(before);
+    return;
+  }
   resetLayoutZoom();
   render({ animateVisibility: true });
 };
