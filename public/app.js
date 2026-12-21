@@ -65,6 +65,7 @@ function load() {
   }
 }
 let state = load();
+let activeTab = "characters";
 let mode = "characters";
 let layout = "list";
 let shownVisualRaids = [];
@@ -194,7 +195,7 @@ function update(change, { checks = false } = {}) {
     saveState();
     render({
       previousEarnings: before,
-      animateVisibility: checks && $("hideDone").checked,
+      animateVisibility: activeTab === "loot" || (checks && $("hideDone").checked),
       justCleared: checks,
     });
   });
@@ -232,7 +233,7 @@ function addProfile(name, profile) {
     }
     if (profile) p.profile = profile;
     s.active = p.name;
-    mode = "characters";
+    activeTab = "characters";
   });
 }
 function inputName() {
@@ -780,7 +781,7 @@ function appendListCards(target, visible, now, {
     for (const character of state.parties) {
       const list = visible.filter((raid) => raid.character === character);
       const matchingName =
-        !selectedParties.size &&
+        activeTab !== "loot" && !selectedParties.size &&
         !hideDone &&
         terms.length &&
         terms.every((term) => character.name.toLowerCase().includes(term));
@@ -848,6 +849,10 @@ function render({
   const now = Date.now();
   boardCards.clear();
   if (!state.experimentalDrops && interaction === "drops") interaction = "check";
+  if (!state.experimentalDrops && activeTab === "loot") activeTab = "characters";
+  $("lootTab").hidden = !state.experimentalDrops;
+  const lootOnly = activeTab === "loot";
+  mode = lootOnly ? "characters" : activeTab;
   document.body.dataset.interaction = interaction;
   $("dropGuide").hidden = interaction !== "drops";
   document.querySelectorAll("[data-settings-only]").forEach((node) => {
@@ -864,7 +869,7 @@ function render({
   $("openBulk").disabled = !state.parties.length;
   const focus = document.activeElement?.dataset.focus;
   const raids = plannedRaids(state, now);
-  if (interaction === "check") attachDropBadges(raids, state, now);
+  if (interaction === "check" || lootOnly) attachDropBadges(raids, state, now);
   const { weekly, monthly } = totals(raids);
   const range = period("weekly", now);
   const month = period("monthly", now);
@@ -890,20 +895,25 @@ function render({
   $("cap").hidden = !over.length;
   $("cap").textContent = over.length ? "주간 격파 한도(12종)를 넘긴 캐릭터 " + over.length + "명" : "";
   for (const control of $("modes").children)
-    control.setAttribute("aria-pressed", control.dataset.mode === mode);
+    control.setAttribute("aria-pressed", control.dataset.mode === activeTab);
   document.querySelector("main").dataset.mode = mode;
   const partyIds = new Set(state.squads.map((squad) => squad.id));
   for (const id of selectedParties)
     if (!partyIds.has(id)) selectedParties.delete(id);
   paintFilters(raids);
-  const terms = $("boardSearch")
+  const search = $("boardSearch");
+  search.placeholder = lootOnly ? "아이템, 캐릭터, 보스, 파티 검색" : "캐릭터, 보스, 파티 검색";
+  search.setAttribute("aria-label", search.placeholder);
+  const terms = search
     .value.trim()
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
-  const hideDone = interaction === "check" && $("hideDone").checked;
-  const filtering = Boolean(terms.length || selectedParties.size || hideDone);
+  $("hideDone").closest("label").hidden = lootOnly || interaction !== "check";
+  const hideDone = !lootOnly && interaction === "check" && $("hideDone").checked;
+  const filtering = Boolean(lootOnly || terms.length || selectedParties.size || hideDone);
   const visible = raids.filter((raid) => {
+    if (lootOnly && !raid.drops?.length) return false;
     if (hideDone && raid.done) return false;
     if (selectedParties.size && !selectedParties.has(raid.squad?.id))
       return false;
@@ -914,13 +924,15 @@ function render({
       partyName(raid),
       raid.note,
       raid.level,
+      lootOnly ? raid.drops.map(item => item.name).join(" ") : "",
     ]
       .join(" ")
       .toLowerCase();
     return terms.every((term) => text.includes(term));
   });
-  $("boardCount").textContent =
-    (filtering ? visible.length + " / " : "") + raids.length + "개 배정";
+  $("boardCount").textContent = lootOnly
+    ? new Set(visible.map(raid => raid.character)).size + "캐릭터 · " + visible.length + "개 보스"
+    : (filtering ? visible.length + " / " : "") + raids.length + "개 배정";
   const separateMonthly = $("separateMonthly").checked;
   board.className = separateMonthly ? "cycle-separated-board" : boardClasses[mode];
   board.replaceChildren();
@@ -971,13 +983,24 @@ function render({
   if (!board.hidden && !board.children.length) {
     const box = el("div", "", "empty-state");
     box.dataset.motionKey = "empty";
-    if (filtering) {
+    if (lootOnly && state.parties.length && !raids.some(raid => raid.drops?.length)) {
+      box.append(
+        el("h2", "물욕템을 기록한 보스가 없어요."),
+        el("p", "주간 보스는 이번 주, 월간 보스는 이번 달 기록을 표시해요.", "muted"),
+        button("물욕템 기재하기", () => {
+          activeTab = "characters";
+          resetLayoutZoom();
+          interaction = "drops";
+          render({ morphControls: true });
+        }),
+      );
+    } else if (filtering && state.parties.length) {
       box.append(
         el("h2", "필터에 맞는 배정이 없어요."),
         button("필터 초기화", () => {
           selectedParties.clear();
           $("boardSearch").value = "";
-          $("hideDone").checked = false;
+          if (!lootOnly) $("hideDone").checked = false;
           render({ animateVisibility: true });
         }),
       );
@@ -1015,16 +1038,16 @@ function render({
       box.append(
         el("h2", "선택한 보스가 없어요"),
         button("캐릭터별 보기", () => {
-          mode = "characters";
+          activeTab = "characters";
           render({ animateVisibility: true });
         }),
       );
     }
     board.append(box);
   }
-  if (!board.hidden && interaction === "check" && !hideDone) markClearedScopes(raids, separateMonthly);
+  if (!board.hidden && interaction === "check" && !hideDone && !lootOnly) markClearedScopes(raids, separateMonthly);
   refreshBoardActions(now, new Map(
-    !showTreemap && interaction === "check" ? raids.map((raid) => [raidKey(raid), raid]) : [],
+    !showTreemap && interaction === "check" ? (lootOnly ? visible : raids).map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
   raidViews.classList.remove("period-motion");
@@ -1271,7 +1294,7 @@ $("squadForm").onsubmit = async (event) => {
     if (existing) Object.assign(existing, { name, size, note, color });
     else if (!id)
       s.squads.push({ id: crypto.randomUUID(), name, size, note, color });
-    if (!id && !$("bulkDialog").open) mode = "squads";
+    if (!id && !$("bulkDialog").open) activeTab = "squads";
     saved = true;
   });
   if (saved) {
@@ -1356,8 +1379,8 @@ $("hideDone").onchange = () => render({ animateVisibility: true });
 $("separateMonthly").onchange = () => render({ separatePeriods: true });
 $("modes").onclick = (event) => {
   const next = event.target.closest("[data-mode]")?.dataset.mode;
-  if (!next || next === mode) return;
-  mode = next;
+  if (!next || next === activeTab) return;
+  activeTab = next;
   resetLayoutZoom();
   render({ animateVisibility: true });
 };
@@ -1490,7 +1513,7 @@ const schedulerImport = setupSchedulerImport({
   getState: () => state,
   update,
   canSave: () => !temporary,
-  showCharacters: () => { mode = "characters"; },
+  showCharacters: () => { activeTab = "characters"; },
   openId,
   hasSavedKey: schedulerSync.hasSavedKey,
   el,

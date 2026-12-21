@@ -374,6 +374,8 @@ dialog,
   display: flex;
   gap: 0.18rem;
 }
+#modes { flex-wrap: wrap; }
+#modes #lootTab { --accent: var(--amber); }
 #modes button,
 .layout-switch button {
   color: var(--muted);
@@ -2025,20 +2027,16 @@ button.record-row[aria-pressed="true"] {
   gap: 0.18rem;
 }
 #interactionModes button {
-  background: var(--well);
+  --mode-color: var(--mint);
+  background: linear-gradient(110deg, transparent, var(--well)), var(--well);
   color: var(--muted);
 }
 #interactionModes button:hover {
   color: var(--ink);
 }
 #interactionModes button[aria-pressed="true"] {
-  --mode-color: var(--mint);
   color: var(--mode-color);
-  background: linear-gradient(
-    110deg,
-    color-mix(in srgb, var(--mode-color) 24%, var(--well)),
-    var(--well)
-  );
+  background-color: color-mix(in srgb, var(--mode-color) 24%, var(--well));
   box-shadow: inset 0 -2px
     color-mix(in srgb, var(--mode-color) 72%, transparent);
 }
@@ -2058,16 +2056,14 @@ body[data-interaction="drops"] :is(.tm-action.tm-cleared, .tile-cell.tile-cleare
   filter: none;
 }
 body[data-interaction="drops"] #raidViews button[data-loot] {
-  box-shadow: inset 2px 0 var(--amber);
-  background-color: #f2bf7e19;
+  box-shadow: inset 2px 0 var(--amber), inset 0 0 0 100vmax #f2bf7e19;
 }
 body[data-interaction="drops"] #raidViews button[data-loot]:not([data-loot=""]) {
-  box-shadow: inset 2px 0 var(--mint);
-  background-color: #76e0ba26;
+  box-shadow: inset 2px 0 var(--mint), inset 0 0 0 100vmax #76e0ba26;
 }
 body[data-interaction="drops"] #raidViews button[data-loot]:hover { filter: brightness(1.24); }
 body[data-interaction="drops"] .check-mark { background: var(--amber); color: var(--well); }
-body[data-interaction="drops"] .check-row:disabled .check-mark { visibility: hidden; }
+body[data-interaction="drops"] .check-row:disabled .check-mark { opacity: 0; }
 .drop-picker-head { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
 #dropHint { color: var(--muted); font-size: .76rem; }
 #dropLevel { width: auto; font-size: .78rem; }
@@ -2190,6 +2186,10 @@ body[data-interaction="drops"] .check-row:disabled .check-mark { visibility: hid
   filter: brightness(0.94);
 }
 @media (prefers-reduced-motion: no-preference) {
+  #interactionModes button, #modes button, #raidViews :is(.tile-label, .tm-label) {
+    transition: background-color .285s ease, color .285s ease, box-shadow .285s ease,
+      opacity .285s ease, filter .285s ease, transform .16s ease;
+  }
   button[data-raid] {
     transition:
       background-color 0.16s ease,

@@ -10,16 +10,26 @@ function nearViewport({ top, bottom, left, right }) {
   );
 }
 
+function rowColors(element) {
+  const { backgroundColor, boxShadow, color, opacity, filter } = getComputedStyle(element);
+  return { backgroundColor, boxShadow, color, opacity, filter };
+}
+
 function snapshot(board, { morphControls, separatePeriods }) {
   const selector = separatePeriods ? "[data-motion-key], [data-period-motion-key]" : "[data-motion-key]";
   const motionKey = (element) => (separatePeriods ? element?.dataset.periodMotionKey : null) ?? element?.dataset.motionKey;
   const items = new Map();
   for (const element of board.querySelectorAll(selector)) {
     if (element.closest("[inert], [hidden]")) continue;
+    const rect = element.getBoundingClientRect();
+    const row = morphControls && element.matches(".raid-row") && nearViewport(rect);
+    const mark = row && element.querySelector(".check-mark");
     items.set(motionKey(element), {
       element,
       parent: motionKey(element.parentElement.closest(selector)),
-      rect: element.getBoundingClientRect(),
+      rect,
+      colors: row && rowColors(element),
+      mark: mark && rowColors(mark),
     });
   }
   const fields = new Map();
@@ -119,7 +129,14 @@ export function setupBoardMotion(board) {
     const shifts = new Map();
 
     for (const [key, { element, parent, rect }] of next.items) {
-      const past = previous.items.get(key)?.rect;
+      const before = previous.items.get(key);
+      const past = before?.rect;
+      const after = next.items.get(key);
+      if (before?.colors && after.colors) {
+        element.animate([before.colors, after.colors], timing);
+        if (before.mark && after.mark)
+          element.querySelector(".check-mark").animate([before.mark, after.mark], timing);
+      }
       const inherited = shifts.get(parent) ?? origin;
       shifts.set(key, inherited);
       if (!nearViewport(rect) && !(past && nearViewport(past))) continue;
