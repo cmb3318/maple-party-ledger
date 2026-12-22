@@ -78,6 +78,10 @@
   background-color: color-mix(in srgb, var(--tile-color, var(--accent)) 12%, var(--panel-2));
 }
 .tile-cell.tile-contextual { min-block-size: 4.65rem; }
+.tile-leaves > .tile-wide {
+  grid-column: span 2;
+  aspect-ratio: 18 / 4;
+}
 .tile-context {
   grid-area: cell;
   align-self: flex-start;

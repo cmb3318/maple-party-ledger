@@ -13,6 +13,8 @@ function positionBoardTooltip(tooltip, x, y) {
 
 export function setupBoardTooltip(host, tooltip, describe, formatMeso) {
   let owner, shown, x, y;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let feedback = [];
   const name = document.createElement("strong");
   const status = document.createElement("span");
   const party = document.createElement("span");
@@ -21,8 +23,37 @@ export function setupBoardTooltip(host, tooltip, describe, formatMeso) {
   party.className = "tm-tip-party";
   meso.className = "tm-tip-meso";
 
+  function stopFeedback() {
+    for (const animation of feedback) animation.cancel();
+    feedback = [];
+  }
+  function react(done) {
+    stopFeedback();
+    if (reduced.matches) return;
+    const color = getComputedStyle(status).color;
+    const timing = { duration: 310, easing: "cubic-bezier(.22,.7,.3,1)" };
+    feedback = [
+      tooltip.animate([
+        { boxShadow: "inset 3px 0 " + color + ", 0 5px 16px #0008",
+          backgroundColor: "color-mix(in srgb, " + color + " 14%, var(--panel-2))" },
+        { boxShadow: "inset 0 0 transparent, 0 5px 16px #0008", backgroundColor: "var(--panel-2)" },
+      ], timing),
+      status.animate([
+        { transform: "translateY(" + (done ? 4 : -4) + "px)", opacity: .45 },
+        { transform: "translateY(0) scale(1.08)", opacity: 1, offset: .55 },
+        { transform: "none" },
+      ], timing),
+      tooltip.firstElementChild.animate([
+        { transform: "none" },
+        { transform: done ? "translateY(-2px) scale(1.1)" : "scale(.9)", offset: .36 },
+        { transform: "none" },
+      ], timing),
+    ];
+  }
+  reduced.addEventListener("change", stopFeedback);
   function hide(entry) {
     if (entry && owner !== entry) return;
+    stopFeedback();
     owner = shown = undefined;
     tooltip.hidden = true;
   }
@@ -31,6 +62,9 @@ export function setupBoardTooltip(host, tooltip, describe, formatMeso) {
     const node = entry.path.at(-1);
     if (node === shown) return;
     const {raid} = node;
+    const sameRaid = raid && shown?.raid && shown.raidKey === node.raidKey;
+    const changed = sameRaid && shown.raid.done !== raid.done;
+    if (!sameRaid) stopFeedback();
     tooltip.classList.toggle("tm-raid-tip", Boolean(raid));
     if (raid) {
       if (shown?.raid?.boss.id !== raid.boss.id)
@@ -43,6 +77,7 @@ export function setupBoardTooltip(host, tooltip, describe, formatMeso) {
     } else tooltip.textContent = describe(entry.path);
     shown = node;
     positionBoardTooltip(tooltip, x, y);
+    if (changed) react(raid.done);
   }
   function show(left, top, entry) {
     if (host.closest(".drag-selecting")) return hide();

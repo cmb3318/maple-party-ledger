@@ -115,6 +115,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     tile.dataset.periodMotionKey = node.periodMotionKey;
     tile.classList.toggle("tile-group", group);
     tile.classList.toggle("tile-cell", !group);
+    tile.classList.toggle("tile-wide", node.raid?.boss.id === "blackmage");
     tile.classList.toggle("tile-contextual", Boolean(context));
     tile.classList.toggle("tile-cleared", Boolean(node.cleared));
     tile.toggleAttribute("data-solo", Boolean(node.solo));
@@ -155,7 +156,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     if (node.raid && !checkable) label.setAttribute("aria-haspopup", "dialog");
     else label.removeAttribute("aria-haspopup");
     check.hidden = !node.raid;
-    check.textContent = checkable ? (node.cleared ? "✓" : "□") : "✎";
+    check.textContent = checkable ? (node.cleared ? "✓" : "") : "✎";
     label.disabled = false;
     delete label.dataset.loot;
     if (node.decorateDrop) {
