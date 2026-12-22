@@ -46,7 +46,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomChange} = {}) {
+export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomChange, onReflow} = {}) {
   host.classList.add("ledger-treemap");
   const nav = el("nav", "tm-path");
   nav.setAttribute("aria-label", "비례 영역 경로");
@@ -67,7 +67,11 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
   const getVisibleNodes = () => zoom && paths.has(zoom) ? [paths.get(zoom).at(-1)] : nodes;
 
   function requestLayout() {
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); });
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      layout();
+      if (!host.hidden) onReflow?.();
+    });
   }
   function setZoom(id, focus = true) {
     if (id === zoom || (id && !paths.has(id))) return;
@@ -133,7 +137,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       }
     });
     label.addEventListener("pointermove", event => {
-      if (event.target.dataset.dropInfo) return hide();
+      if (event.buttons || event.target.dataset.dropInfo) return hide();
       if (event.pointerType !== "touch") show(event.clientX, event.clientY, entry);
     });
     label.addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && owner === entry) hide(); });
@@ -186,8 +190,15 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     tile.classList.toggle("tm-action", entry.action);
     if (entry.action && node.actionMode !== "check") label.setAttribute("aria-haspopup", "dialog");
     else label.removeAttribute("aria-haspopup");
-    if (entry.action && node.actionMode === "check") label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
-    else label.removeAttribute("aria-pressed");
+    if (entry.action && node.actionMode === "check") {
+      label.dataset.raid = node.raidKey;
+      label.dataset.focus = "check-" + node.raidKey;
+      label.setAttribute("aria-pressed", String(Boolean(node.cleared)));
+    } else {
+      delete label.dataset.raid;
+      delete label.dataset.focus;
+      label.removeAttribute("aria-pressed");
+    }
     label.disabled = false;
     delete label.dataset.loot;
     node.decorateDrop?.(label, node.raid);

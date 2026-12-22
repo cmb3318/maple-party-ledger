@@ -2424,9 +2424,11 @@ button[data-raid].drag-selected::before {
 }
 
 main[data-layout="tiles"] #foldCards,
-main[data-layout="treemap"] #foldCards,
-main[data-layout="treemap"] .drag-hint,
-main[data-layout="treemap"] #startRaidSelection { display: none; }
+main[data-layout="treemap"] #foldCards { display: none; }
+.tm-label[data-raid] { user-select: none; }
+.tm-tile.tm-cleared:has(> .drag-selected) { opacity: 1; filter: none; }
+.tm-label.drag-selected::before { z-index: 1; }
+.drag-selecting .tm-tooltip { visibility: hidden; }
 .earnings .money-number {
   word-break: keep-all;
 }

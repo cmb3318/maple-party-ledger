@@ -81,6 +81,7 @@ const treemap = createTreemap(treemapBoard, {
   formatMeso,
   onToggleBoss: toggleVisualRaid,
   onZoomChange: refreshVisualScope,
+  onReflow: () => selection.refresh(),
 });
 const tiles = createTileBoard(tileBoard, {
   formatMeso,
@@ -834,7 +835,6 @@ function render({
   animateVisibility = false,
   justCleared = false,
   morphControls = false,
-  layoutTransition = false,
   regroupMap = false,
   separatePeriods = false,
 } = {}) {
@@ -953,7 +953,7 @@ function render({
       partyName, raidKey, createPortrait: portrait, createBossIcon: bossIcon, partyColor,
       actionMode: interaction === "settings" ? "edit" : interaction, separateMonthly,
       decorateDrop: drops.decorate,
-    }), { sync: layoutTransition || separatePeriods || regroupMap, resetZoom: separatePeriods || regroupMap });
+    }), { sync: true, resetZoom: separatePeriods || regroupMap });
     shownVisualRaids = visibleRaids(renderer.getVisibleNodes());
   } else if (separateMonthly) {
     const weeklyRaids = visible.filter((raid) => raid.boss.cycle !== "monthly");
@@ -1048,7 +1048,7 @@ function render({
   }
   if (!board.hidden && interaction === "check" && !hideDone && !lootOnly) markClearedScopes(raids, separateMonthly);
   refreshBoardActions(now, new Map(
-    !showTreemap && interaction === "check" ? (lootOnly ? visible : raids).map((raid) => [raidKey(raid), raid]) : [],
+    interaction === "check" ? (lootOnly ? visible : raids).map((raid) => [raidKey(raid), raid]) : [],
   ));
   boardMotion.play(previous, justCleared);
   raidViews.classList.remove("period-motion");
@@ -1369,9 +1369,8 @@ $("boardLayouts").onclick = (event) => {
   const from = layout;
   const before = layoutMotion.captureSwitch(from, next);
   layout = next;
-  if (next === "treemap") selection.reset();
   resetLayoutZoom();
-  render({ layoutTransition: next === "treemap" });
+  render();
   layoutMotion.switchView(from, next, before);
 };
 $("showPrices").onclick = () => $("pricesDialog").showModal();
