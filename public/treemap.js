@@ -1,4 +1,5 @@
 import { isSingleTap, renderDropBadges } from "./drop-badges.js";
+import { bossIcon } from "./raid-images.js";
 
 /** Compute a non-overlapping squarified tiling, preserving fractional area. */
 export function squarify(items, bounds) {
@@ -91,8 +92,22 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
       typeof node.cleared === "boolean" ? (node.cleared ? "격파 완료" : "미격파") : null].filter(Boolean).join("\n");
   }
   function show(x, y, entry) {
-    owner = entry;
-    tooltip.textContent = describe(entry.path);
+    if (owner !== entry) {
+      owner = entry;
+      const node = entry.path.at(-1);
+      const raid = node.raid;
+      tooltip.classList.toggle("tm-raid-tip", Boolean(raid));
+      if (raid) {
+        const party = raid.size === 1 ? "솔로" : raid.size + "인(" + (raid.squad?.name || "파티 미지정") + ")";
+        tooltip.replaceChildren(
+          bossIcon(raid.boss),
+          el("strong", "tm-tip-name", raid.boss.name),
+          el("span", raid.done ? "tm-tip-done" : "tm-tip-pending", raid.done ? "격파" : "미격파"),
+          el("span", "tm-tip-party", party),
+          el("strong", "tm-tip-meso", formatMeso(node.amount)),
+        );
+      } else tooltip.textContent = describe(entry.path);
+    }
     tooltip.hidden = false;
     const margin = 8;
     tooltip.style.left = Math.max(margin, Math.min(x + 14, innerWidth - tooltip.offsetWidth - margin)) + "px";
@@ -150,6 +165,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
   }
   function updateEntry(entry, node, box, expanded, header) {
     const {tile, label, image, name, amount} = entry;
+    if (owner === entry && entry.path.at(-1) !== node) hide();
     entry.path = paths.get(node.id);
     tile.dataset.kind = node.kind;
     tile.dataset.periodMotionKey = node.periodMotionKey;

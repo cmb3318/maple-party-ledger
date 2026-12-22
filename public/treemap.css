@@ -93,6 +93,24 @@
   font-size: .78rem;
   line-height: 1.4;
 }
+.tm-raid-tip {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: .14rem .6rem;
+  padding: .45rem .65rem;
+  background: var(--panel-2);
+  box-shadow: 0 5px 16px #0008;
+  overflow-wrap: anywhere;
+}
+.tm-raid-tip .emblem { grid-row: 1 / 3; width: 32px; height: 32px; background: transparent; }
+.tm-tip-name, .tm-tip-meso { font-family: var(--font-title); }
+.tm-tip-name { font-size: .9rem; }
+.tm-tip-party { color: var(--muted); }
+.tm-tip-done, .tm-tip-pending, .tm-tip-meso { text-align: right; }
+.tm-tip-done { color: var(--mint); }
+.tm-tip-pending { color: #ffb3ba; }
+.tm-tip-meso { color: var(--amber); }
 .tm-empty {
   display: grid;
   place-items: center;

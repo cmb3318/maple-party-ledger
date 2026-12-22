@@ -286,7 +286,6 @@ dialog,
   content: "";
   position: absolute;
   inset-block: 0;
-  transition: width 160ms ease-out;
 }
 .earnings-preview-fill::before {
   left: var(--earned);
@@ -308,8 +307,10 @@ dialog,
 .earnings-heading { justify-content: space-between; }
 .earnings-preview { justify-content: end; }
 .earnings-preview span {
-  padding-inline: 0.27rem;
-  background: color-mix(in srgb, var(--well) 86%, transparent);
+  font-family: var(--font-title);
+  font-weight: 700;
+  text-shadow: 0 1px 3px #10111bee;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .earnings-preview .earnings-gain { color: var(--glow); }
@@ -2458,7 +2459,6 @@ main[data-layout="treemap"] #foldCards { display: none; }
 }
 .earnings.is-compact .earnings-preview span {
   min-width: 0;
-  padding-inline: 0.12rem;
   font-size: 0.61rem;
   line-height: 1.14;
   overflow: hidden;
