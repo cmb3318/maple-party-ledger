@@ -93,7 +93,8 @@
   font-size: .78rem;
   line-height: 1.4;
 }
-.tm-raid-tip {
+.tm-raid-tip[role="tooltip"] {
+  z-index: 100;
   display: grid;
   grid-template-columns: auto minmax(0,1fr) auto;
   align-items: center;

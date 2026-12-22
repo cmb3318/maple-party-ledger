@@ -1,5 +1,5 @@
 import { isSingleTap, renderDropBadges } from "./drop-badges.js";
-import { positionBoardTooltip } from "./board-tooltip.js";
+import { setupBoardTooltip } from "./board-tooltip.js";
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -27,16 +27,11 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
   let positions = new Map();
   let nodes = [];
   let zoom;
-  let owner;
+  const { show, hide, bind, refresh } = setupBoardTooltip(host, tooltip, describe, formatMeso);
   let lastTouch;
 
   const zoomPath = () => paths.get(zoom) ?? [];
   const getVisibleNodes = () => zoom ? [zoomPath().at(-1)] : nodes;
-
-  function hideTooltip() {
-    owner = undefined;
-    tooltip.hidden = true;
-  }
 
   function describe(path) {
     const node = path.at(-1);
@@ -48,18 +43,11 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     ].filter(Boolean).join("\n");
   }
 
-  function showTooltip(x, y, entry) {
-    if (host.closest(".drag-selecting")) return;
-    owner = entry;
-    tooltip.textContent = describe(entry.path);
-    positionBoardTooltip(tooltip, x, y);
-  }
-
   function setZoom(id, focus = true) {
     if (id === zoom || (id && !paths.has(id))) return;
     const before = beforeZoom();
     zoom = id;
-    hideTooltip();
+    hide();
     drawBoard();
     if (focus) nav.querySelector("[aria-current]")?.focus({ preventScroll: true });
     onZoomChange(getVisibleNodes(), before);
@@ -109,25 +97,10 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
         setZoom(id);
       } else {
         lastTouch = { id, time: event.timeStamp };
-        showTooltip(event.clientX, event.clientY, entry);
+        show(event.clientX, event.clientY, entry);
       }
     });
-    label.addEventListener("pointermove", (event) => {
-      if (event.target.dataset.dropInfo) return hideTooltip();
-      if (event.pointerType !== "touch" && !event.buttons)
-        showTooltip(event.clientX, event.clientY, entry);
-    });
-    label.addEventListener("pointerleave", (event) => {
-      if (event.pointerType !== "touch" && owner === entry) hideTooltip();
-    });
-    label.addEventListener("focus", () => {
-      if (!label.matches(":focus-visible")) return;
-      const rect = label.getBoundingClientRect();
-      showTooltip(rect.left, rect.bottom, entry);
-    });
-    label.addEventListener("blur", () => {
-      if (owner === entry) hideTooltip();
-    });
+    bind(entry);
     return entry;
   }
 
@@ -138,6 +111,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     entry.node = node;
     entry.context = context;
     entry.path = paths.get(node.id);
+    refresh(entry);
     tile.dataset.periodMotionKey = node.periodMotionKey;
     tile.classList.toggle("tile-group", group);
     tile.classList.toggle("tile-cell", !group);
@@ -275,7 +249,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     for (const [id, entry] of entries) {
       if (used.has(id)) continue;
       if (entry.tile.contains(document.activeElement)) first?.focus({ preventScroll: true });
-      if (owner === entry) hideTooltip();
+      hide(entry);
       if (entry.tile.isConnected) entry.tile.remove();
       entries.delete(id);
     }
@@ -339,13 +313,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     if (zoom) {
       event.preventDefault();
       setZoom(zoomPath().at(-2)?.id);
-    } else hideTooltip();
-  });
-  host.addEventListener("focusout", (event) => {
-    if (!host.contains(event.relatedTarget)) hideTooltip();
-  });
-  document.addEventListener("pointerdown", () => {
-    if (owner) hideTooltip();
+    } else hide();
   });
   return {
     render(nextNodes, { resetZoom = false } = {}) {
@@ -353,7 +321,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
       paths.clear();
       index(nodes);
       if (resetZoom || !paths.has(zoom)) zoom = undefined;
-      hideTooltip();
+      if (resetZoom) hide();
       drawBoard();
     },
     getVisibleNodes,

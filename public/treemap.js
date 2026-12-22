@@ -1,6 +1,5 @@
 import { isSingleTap, renderDropBadges } from "./drop-badges.js";
-import { bossIcon } from "./raid-images.js";
-import { positionBoardTooltip } from "./board-tooltip.js";
+import { setupBoardTooltip } from "./board-tooltip.js";
 
 /** Compute a non-overlapping squarified tiling, preserving fractional area. */
 export function squarify(items, bounds) {
@@ -63,7 +62,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
   let nodes = [];
   let zoom = null;
   let frame = 0;
-  let owner = null;
+  const { show, hide, bind, refresh } = setupBoardTooltip(host, tooltip, describe, formatMeso);
   let lastTouch = null;
 
   const getVisibleNodes = () => zoom && paths.has(zoom) ? [paths.get(zoom).at(-1)] : nodes;
@@ -86,30 +85,10 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     if (focus) nav.querySelector("[aria-current]")?.focus({preventScroll: true});
     onZoomChange?.(getVisibleNodes());
   }
-  function hide() { owner = null; tooltip.hidden = true; }
   function describe(path) {
     const node = path.at(-1);
     return [path.map(point => point.name).join(" › "), formatMeso(node.amount), node.detail,
       typeof node.cleared === "boolean" ? (node.cleared ? "격파 완료" : "미격파") : null].filter(Boolean).join("\n");
-  }
-  function show(x, y, entry) {
-    if (owner !== entry) {
-      owner = entry;
-      const node = entry.path.at(-1);
-      const raid = node.raid;
-      tooltip.classList.toggle("tm-raid-tip", Boolean(raid));
-      if (raid) {
-        const party = raid.size === 1 ? "솔로" : raid.size + "인(" + (raid.squad?.name || "파티 미지정") + ")";
-        tooltip.replaceChildren(
-          bossIcon(raid.boss),
-          el("strong", "tm-tip-name", raid.boss.name),
-          el("span", raid.done ? "tm-tip-done" : "tm-tip-pending", raid.done ? "격파" : "미격파"),
-          el("span", "tm-tip-party", party),
-          el("strong", "tm-tip-meso", formatMeso(node.amount)),
-        );
-      } else tooltip.textContent = describe(entry.path);
-    }
-    positionBoardTooltip(tooltip, x, y);
   }
   function makeEntry(id) {
     const tile = el("div", "tm-tile");
@@ -149,22 +128,13 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
         show(event.clientX, event.clientY, entry);
       }
     });
-    label.addEventListener("pointermove", event => {
-      if (event.buttons || event.target.dataset.dropInfo) return hide();
-      if (event.pointerType !== "touch") show(event.clientX, event.clientY, entry);
-    });
-    label.addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && owner === entry) hide(); });
-    label.addEventListener("focus", () => {
-      const box = label.getBoundingClientRect();
-      show(box.left, box.bottom, entry);
-    });
-    label.addEventListener("blur", () => { if (owner === entry) hide(); });
+    bind(entry);
     return entry;
   }
   function updateEntry(entry, node, box, expanded, header) {
     const {tile, label, image, name, amount} = entry;
-    if (owner === entry && entry.path.at(-1) !== node) hide();
     entry.path = paths.get(node.id);
+    refresh(entry);
     tile.dataset.kind = node.kind;
     tile.dataset.periodMotionKey = node.periodMotionKey;
     tile.classList.toggle("tm-group", expanded);
@@ -323,7 +293,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     for (const [id, entry] of entries) {
       if (used.has(id)) continue;
       if (entry.tile.contains(document.activeElement)) first?.focus({preventScroll: true});
-      if (owner === entry) hide();
+      hide(entry);
       entry.tile.remove();
       entries.delete(id);
     }
@@ -340,8 +310,6 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
     if (zoom) { event.stopPropagation(); setZoom(paths.get(zoom)?.at(-2)?.id ?? null); }
     else hide();
   });
-  host.addEventListener("focusout", event => { if (!host.contains(event.relatedTarget)) hide(); });
-  document.addEventListener("pointerdown", event => { if (owner && !host.contains(event.target)) hide(); });
   return {
     render(nextNodes, {sync = false, resetZoom = false} = {}) {
       nodes = nextNodes ?? [];
