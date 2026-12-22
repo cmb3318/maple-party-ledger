@@ -1,5 +1,6 @@
 import { isSingleTap, renderDropBadges } from "./drop-badges.js";
 import { bossIcon } from "./raid-images.js";
+import { positionBoardTooltip } from "./board-tooltip.js";
 
 /** Compute a non-overlapping squarified tiling, preserving fractional area. */
 export function squarify(items, bounds) {
@@ -108,10 +109,7 @@ export function createTreemap(host, {formatMeso = String, onToggleBoss, onZoomCh
         );
       } else tooltip.textContent = describe(entry.path);
     }
-    tooltip.hidden = false;
-    const margin = 8;
-    tooltip.style.left = Math.max(margin, Math.min(x + 14, innerWidth - tooltip.offsetWidth - margin)) + "px";
-    tooltip.style.top = Math.max(margin, Math.min(y + 14, innerHeight - tooltip.offsetHeight - margin)) + "px";
+    positionBoardTooltip(tooltip, x, y);
   }
   function makeEntry(id) {
     const tile = el("div", "tm-tile");

@@ -2430,6 +2430,12 @@ main[data-layout="treemap"] #foldCards { display: none; }
 .tm-tile.tm-cleared:has(> .drag-selected) { opacity: 1; filter: none; }
 .tm-label.drag-selected::before { z-index: 1; }
 .drag-selecting .tm-tooltip { visibility: hidden; }
+/* Measure at natural width regardless of the previous pointer position. */
+#raidViews :is(.tm-tooltip, .tile-tooltip) {
+  width: max-content;
+  max-width: min(22rem, calc(100% - 16px));
+  overflow-wrap: anywhere;
+}
 .earnings .money-number {
   word-break: keep-all;
 }

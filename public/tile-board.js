@@ -1,4 +1,5 @@
 import { isSingleTap, renderDropBadges } from "./drop-badges.js";
+import { positionBoardTooltip } from "./board-tooltip.js";
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -51,12 +52,7 @@ export function createTileBoard(host, { formatMeso, onToggleBoss, beforeZoom, on
     if (host.closest(".drag-selecting")) return;
     owner = entry;
     tooltip.textContent = describe(entry.path);
-    tooltip.hidden = false;
-    const margin = 8;
-    const left = Math.min(x + 14, innerWidth - tooltip.offsetWidth - margin);
-    const top = Math.min(y + 14, innerHeight - tooltip.offsetHeight - margin);
-    tooltip.style.left = Math.max(margin, left) + "px";
-    tooltip.style.top = Math.max(margin, top) + "px";
+    positionBoardTooltip(tooltip, x, y);
   }
 
   function setZoom(id, focus = true) {
